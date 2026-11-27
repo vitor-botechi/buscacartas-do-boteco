@@ -1,0 +1,217 @@
+"""Navegador do programa: as lojas que pedem a verificação do Cloudflare são lidas por uma janela própria."""
+import threading
+
+import pytest
+
+from buscador import rede
+from buscador.web import navegador as nav_mod
+from buscador.web.navegador import NavegadorDaLoja, RespostaDoNavegador
+
+DESAFIO = ("<html><head><title>Just a moment...</title></head><body>"
+           "<script>window._cf_chl_opt = {cType: 'managed'};</script></body></html>")
+LOJA = {"name": "Loja Teste", "url": "https://www.loja.example"}
+
+
+class Eventos:
+    def __init__(self):
+        self.closed = self
+
+    def __iadd__(self, funcao):
+        self.ao_fechar = funcao
+        return self
+
+
+class JanelaFalsa:
+    """Responde ao estado da página com a sequência `estados` (o último se repete)."""
+
+    def __init__(self, estados, html="<html><body>loja</body></html>"):
+        self.estados, self.html = list(estados), html
+        self.events = Eventos()
+        self.abertas, self.escondida = [], False
+
+    def evaluate_js(self, script):
+        if script == nav_mod._ESTADO_JS:
+            estado = self.estados.pop(0) if len(self.estados) > 1 else self.estados[0]
+            if estado == "fechar":
+                self.events.ao_fechar()
+                return {}
+            return estado
+        if "outerHTML" in script:
+            return self.html
+        return None
+
+    def load_url(self, url):
+        self.abertas.append(url)
+
+    def set_title(self, titulo):
+        pass
+
+    def show(self):
+        self.escondida = False
+
+    def hide(self):
+        self.escondida = True
+
+    def get_current_url(self):
+        return self.abertas[-1] if self.abertas else "https://www.loja.example/primeira"
+
+
+class Relogio:
+    def __init__(self):
+        self.t = 0.0
+
+    def agora(self):
+        return self.t
+
+    def dormir(self, s):
+        if threading.current_thread() is threading.main_thread():
+            self.t += s  # a espera de esconder a janela (outra thread) não avança o relógio do teste
+
+
+def navegador_com(janela):
+    rel = Relogio()
+    return NavegadorDaLoja(criar=lambda titulo, url: janela, agora=rel.agora, dormir=rel.dormir), rel
+
+
+PRONTA = {"velha": False, "pronta": True, "desafio": False}
+CARREGANDO = {"velha": False, "pronta": False, "desafio": False}
+VERIFICANDO = {"velha": False, "pronta": True, "desafio": True}
+
+
+def test_espera_a_verificacao_passar_e_le_a_pagina():
+    janela = JanelaFalsa([CARREGANDO, VERIFICANDO, VERIFICANDO, PRONTA])
+    nav, _ = navegador_com(janela)
+    r = nav.obter("https://www.loja.example/?busca=x", "Loja Teste")
+    assert (r.status_code, r.text) == (200, janela.html)
+
+
+def test_segunda_pagina_reaproveita_a_janela_e_espera_a_pagina_nova():
+    janela = JanelaFalsa([PRONTA])
+    nav, _ = navegador_com(janela)
+    nav.obter("https://www.loja.example/a")
+    janela.estados = [{"velha": True, "pronta": True, "desafio": False}, PRONTA]  # ainda a página anterior
+    r = nav.obter("https://www.loja.example/b")
+    assert janela.abertas == ["https://www.loja.example/b"] and r.url == "https://www.loja.example/b"
+
+
+def test_verificacao_que_nao_termina_vira_bloqueio():
+    janela = JanelaFalsa([VERIFICANDO], html=DESAFIO)
+    nav, rel = navegador_com(janela)
+    r = nav.obter("https://www.loja.example/?busca=x")
+    assert r.status_code == 403 and "_cf_chl_opt" in r.text
+    assert rel.t > nav_mod.ESPERA_VERIFICAR  # esperou a pessoa clicar na verificação, se fosse preciso
+
+
+def test_janela_fechada_pela_pessoa_vira_bloqueio_e_abre_outra_depois():
+    janelas = [JanelaFalsa(["fechar"]), JanelaFalsa([PRONTA])]
+    rel = Relogio()
+    nav = NavegadorDaLoja(criar=lambda titulo, url: janelas.pop(0), agora=rel.agora, dormir=rel.dormir)
+    assert nav.obter("https://www.loja.example/a").status_code == 403
+    assert nav.obter("https://www.loja.example/b").status_code == 200
+
+
+def test_buscas_passam_na_frente_das_paginas_de_produto():
+    janela = JanelaFalsa([PRONTA])
+    nav, _ = navegador_com(janela)
+    liberar = threading.Event()
+    lidas = []
+    original = nav._obter
+
+    def obter_devagar(url, loja):
+        if url.endswith("/primeira"):
+            liberar.wait(5)  # segura a janela até todos estarem na fila
+        lidas.append(url)
+        return original(url, loja)
+
+    nav._obter = obter_devagar
+    pedidos = [("/primeira", 1), ("/produto", 1), ("/busca", 0)]
+    threads = []
+    for caminho, prio in pedidos:
+        t = threading.Thread(target=nav.obter, args=("https://www.loja.example" + caminho, "", prio))
+        t.start()
+        threads.append(t)
+        while len(nav._esperando) < len(threads):
+            pass
+    liberar.set()
+    for t in threads:
+        t.join(5)
+    assert [u.rsplit("/", 1)[1] for u in lidas] == ["primeira", "busca", "produto"]
+
+
+def test_ao_fechar_o_programa_a_janela_fecha_e_nao_abre_outra():
+    destruidas = []
+    janela = JanelaFalsa([PRONTA])
+    janela.destroy = lambda: destruidas.append(1)
+    nav, _ = navegador_com(janela)
+    nav.obter("https://www.loja.example/a")
+    nav.fechar()
+    assert destruidas == [1]
+    assert nav.obter("https://www.loja.example/b").status_code == 403
+
+
+class NavFalso:
+    def __init__(self):
+        self.pedidos = []
+
+    def obter(self, url, loja="", prioridade=1):
+        self.pedidos.append(url)
+        return RespostaDoNavegador("<html>pela janela</html>", url)
+
+
+class Resp:
+    def __init__(self, text, status_code=200):
+        self.text, self.status_code, self.headers, self.url = text, status_code, {}, ""
+
+
+@pytest.fixture
+def com_navegador(monkeypatch):
+    nav = NavFalso()
+    pedidos = []
+
+    def get_falso(url, **_):
+        pedidos.append(url)
+        return Resp(DESAFIO, 403)
+
+    monkeypatch.setattr(rede.requests, "get", get_falso)
+    rede.usar_navegador(nav)
+    yield nav, pedidos
+    rede.usar_navegador(None)
+
+
+def test_loja_que_pede_verificacao_passa_a_ir_pelo_navegador(com_navegador):
+    nav, pedidos = com_navegador
+    r = rede.get(LOJA, "https://www.loja.example/1")
+    assert r.text == "<html>pela janela</html>"
+    rede.get(LOJA, "https://www.loja.example/2")  # a mesma loja: direto pela janela
+    assert pedidos == ["https://www.loja.example/1"]
+    assert nav.pedidos == ["https://www.loja.example/1", "https://www.loja.example/2"]
+
+
+def test_aviso_de_verificacao_so_quando_vai_pelo_navegador(com_navegador):
+    avisos = []
+    rede.ao_usar_navegador(lambda: avisos.append(1))
+    try:
+        rede.get(LOJA, "https://www.loja.example/1")
+    finally:
+        rede.ao_usar_navegador(None)
+    assert avisos == [1]
+
+
+def test_busca_de_lista_nao_usa_o_navegador(com_navegador):
+    nav, _ = com_navegador
+    resultado = {}
+
+    def na_lista():
+        with rede.sem_navegador():
+            resultado["r"] = rede.get(LOJA, "https://www.loja.example/1")
+
+    t = threading.Thread(target=na_lista)
+    t.start()
+    t.join()
+    assert resultado["r"].status_code == 403 and nav.pedidos == []
+
+
+def test_sem_navegador_ligado_continua_como_antes(monkeypatch):
+    rede.usar_navegador(None)
+    monkeypatch.setattr(rede.requests, "get", lambda url, **_: Resp(DESAFIO, 403))
+    assert rede.get(LOJA, "https://www.loja.example/1").status_code == 403

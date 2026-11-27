@@ -1,7 +1,9 @@
 """Requisições às lojas: busca, páginas seguintes, página do produto com cache curto e gravação em debug/."""
 
+import contextlib
 import os
 import re
+import threading
 import time
 
 try:
@@ -87,10 +89,68 @@ def safe_search(store, card, max_pages=MAX_PAGES):
         return StoreResult(store, url, "error", msg=f"{type(e).__name__}: {e}"[:120])
 
 
+# ---- navegador do programa (web/navegador.py) ------------------------------------------------------
+# Lojas que pediram a verificação do Cloudflare nesta sessão: os pedidos seguintes vão direto pelo
+# navegador do programa (o pedido simples só repetiria a verificação).
+_navegador = None
+_pelo_navegador = set()
+_local = threading.local()
+
+
+def usar_navegador(navegador, sempre=False):
+    """Liga o navegador do programa para as lojas que pedem verificação (None desliga).
+    sempre=True manda todas as lojas por ele (só para testar o caminho, sem precisar do bloqueio)."""
+    global _navegador, _sempre
+    _navegador, _sempre = navegador, sempre
+    _pelo_navegador.clear()
+
+
+_sempre = False
+
+
+@contextlib.contextmanager
+def sem_navegador():
+    """Dentro do `with`, nesta thread, nada passa pelo navegador do programa (busca de lista: muitas
+    páginas seguidas)."""
+    antes = getattr(_local, "sem_navegador", False)
+    _local.sem_navegador = True
+    try:
+        yield
+    finally:
+        _local.sem_navegador = antes
+
+
+def ao_usar_navegador(funcao):
+    """Nesta thread, chama funcao() quando um pedido for para o navegador do programa (None desliga):
+    a página mostra "Verificando…" na comanda da loja enquanto isso."""
+    _local.ao_usar = funcao
+
+
+def _pelo_nav(nav, store, url):
+    avisar = getattr(_local, "ao_usar", None)
+    if avisar:
+        avisar()
+    busca = "view=ecom/itens" in url  # página de busca: passa na frente das páginas de produto
+    return nav.obter(url, store.get("name", ""), prioridade=0 if busca else 1)
+
+
+def get(store, url):
+    """Pede a página `url` da loja: direto ou, se a loja pediu a verificação de segurança, pelo navegador."""
+    nav = _navegador
+    usar = nav is not None and not getattr(_local, "sem_navegador", False)
+    host = host_key(store["url"])
+    if usar and (_sempre or host in _pelo_navegador):
+        return _pelo_nav(nav, store, url)
+    r = requests.get(url, headers=HEADERS, timeout=TIMEOUT)
+    if usar and is_challenge(r.text, getattr(r, "headers", None)):
+        _pelo_navegador.add(host)
+        return _pelo_nav(nav, store, url)
+    return r
+
+
 def fetch_page(store, card, page):
     url = build_search_url(store["url"], card, page)
-    r = requests.get(url, headers=HEADERS, timeout=TIMEOUT)
-    return url, r
+    return url, get(store, url)
 
 
 def search_store(store, card, max_pages=MAX_PAGES):
@@ -158,7 +218,7 @@ def _fetch_product(store, url):
     if not HAS_SCRAPING:
         return {"status": "error", "msg": "Bibliotecas ausentes", "offers": []}
     try:
-        r = requests.get(url, headers=HEADERS, timeout=TIMEOUT)
+        r = get(store, url)
     except requests.RequestException as e:
         return {"status": "error", "msg": str(e)[:120], "offers": []}
     try:
@@ -169,7 +229,7 @@ def _fetch_product(store, url):
             f.write(f"<!-- {url} | HTTP {r.status_code} -->\n{r.text}")
     except OSError:
         pass
-    if r.status_code in (403, 429, 503):
+    if r.status_code in (403, 429, 503) or is_challenge(r.text, getattr(r, "headers", None)):
         return {"status": "blocked", "offers": []}
     offers, status = parse_product_page(r.text)
     return {"status": status, "offers": offers}

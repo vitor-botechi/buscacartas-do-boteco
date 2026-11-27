@@ -309,6 +309,9 @@ const app = {
       tela.res[dados.loja.url] = dados;
       tela.pendentes = Math.max(0, tela.pendentes - 1);
       tela.lojasFeitas += 1;
+    } else if (tipo === "verificando") {
+      const r = tela.res[dados];
+      if (r && r.status === "buscando") r.status = "verificando";
     } else if (tipo === "names") {
       aplicarNomes(tela, dados);
     } else if (tipo === "offers") {
@@ -373,6 +376,7 @@ function textoStatus(r) {
   const itens = visiveis(r);
   switch (r.status) {
     case "buscando": return ["buscando", '<span class="girando"></span>Buscando…'];
+    case "verificando": return ["buscando", '<span class="girando"></span>O site pediu uma verificação: lendo pelo navegador do programa…'];
     case "found":
       if (itens.length) return ["found", `✓ Encontrada · ${plural(itens.length, "resultado", "resultados")}`];
       return ["exato", `Nenhum com o nome exato (${r.itens.length} parecidos escondidos)`];

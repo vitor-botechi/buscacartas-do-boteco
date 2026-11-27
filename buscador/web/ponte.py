@@ -18,7 +18,7 @@ import time
 import webbrowser
 from concurrent.futures import ThreadPoolExecutor
 
-from buscador import __version__, atualizacao, lista
+from buscador import __version__, atualizacao, lista, rede
 from buscador.armazenamento import (
     default_name,
     host_key,
@@ -316,7 +316,11 @@ class Ponte:
             self._publicar_nomes(sid, nomes, ok)
 
         def loja_job(loja):
-            res = safe_search(loja, carta)
+            rede.ao_usar_navegador(lambda: self._enviar("verificando", sid, loja["url"]))
+            try:
+                res = safe_search(loja, carta)
+            finally:
+                rede.ao_usar_navegador(None)
             with self._lock:
                 if sid != self._sid:
                     return
