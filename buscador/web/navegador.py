@@ -157,6 +157,7 @@ class NavegadorDaLoja:
         self._janela = None
         self._fechado = False  # o programa está fechando: não abre mais janela
         self._visivel = False
+        self._aguardando = False  # a verificação ficou esperando o clique: a janela continua à vista
 
     # ---- janela ----------------------------------------------------------------------------------
     def _fechou(self):
@@ -227,7 +228,7 @@ class NavegadorDaLoja:
                 try:
                     return self._obter(url, loja)
                 finally:
-                    if self._janela is not None:
+                    if self._janela is not None and not self._aguardando:
                         self._mostrar(self._janela, False, loja)
         finally:
             with self._fila:
@@ -248,6 +249,7 @@ class NavegadorDaLoja:
                 self.anotar(f"[{loja}] modo de teste: verificação de mentira antes da página")
         self._abrir(f"BuscaCartas: verificação de segurança do site {loja}" if loja else "BuscaCartas", url, html)
         inicio = self._agora()
+        self._aguardando = False
         desafio_visto = False
         visto = None  # último estado anotado (só anota quando muda)
         while True:
@@ -288,7 +290,9 @@ class NavegadorDaLoja:
                 except Exception:  # noqa: BLE001
                     pass
                 self.anotar(f"[{loja}] desistiu depois de {limite} s: "
-                            + ("a verificação não terminou" if desafio_visto else "a página não carregou"))
+                            + ("a verificação não terminou (a janela continua à vista)" if desafio_visto
+                               else "a página não carregou"))
+                self._aguardando = desafio_visto  # ninguém confirmou: deixa a verificação na tela para quem voltar
                 return RespostaDoNavegador(html, url, 403)
             self._dormir(INTERVALO)
 

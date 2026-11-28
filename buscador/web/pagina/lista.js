@@ -151,7 +151,7 @@ function eventoLista(tipo, d) {
     e.verificou = true;  // a loja pediu a verificação do site: lida pelo navegador do programa
   } else if (tipo === "listadesiste" || tipo === "listafim") {
     e.pausaAte = 0;
-    if (tipo === "listafim") e.fim = true; else e.desistiu = true;
+    if (tipo === "listafim") e.fim = true; else { e.desistiu = true; e.paradaVerificacao = Boolean(d.verificacao); }
     tela.pendentes = Math.max(0, tela.pendentes - 1);
     tela.lojasFeitas += 1;
   }
@@ -385,7 +385,9 @@ function vistaPorLoja(L, cs) {
         <td><button class="abrir" data-abrir="${esc(cc.url)}" title="Abrir a página da carta nesta loja">Abrir ↗</button></td></tr>`;
     }).join("");
     const e = L.estado[l.url];
-    const nota = e.desistiu && !L.cancelada ? '<div class="nota-loja">⚠ Esta loja pediu para ir devagar várias vezes e a busca parou nela: as cartas que faltavam ficaram sem verificar.</div>' : "";
+    const nota = !e.desistiu || L.cancelada ? "" : e.paradaVerificacao
+      ? '<div class="nota-loja">⚠ O site pediu a verificação de segurança e ninguém marcou “Confirme que é humano”: a busca parou nesta loja e as cartas que faltavam ficaram sem verificar.</div>'
+      : '<div class="nota-loja">⚠ Esta loja pediu para ir devagar várias vezes e a busca parou nela: as cartas que faltavam ficaram sem verificar.</div>';
     const corpo = tem.length ? `<table class="tabela-loja"><tbody>${linhas}</tbody></table>` : '<div class="nota-loja">Nenhuma carta da lista nesta loja (até agora).</div>';
     const faltaTxt = faltam.length ? `<div class="faltam">Faltam aqui: ${faltam.map(({ c, cc }) => esc(`${cc.estado === "parcial" ? c.qtd - cc.leva : c.qtd} ${c.nome}`)).join(", ")}</div>` : "";
     const logo = /^https:\/\/[^\s"'<>]+\.(jpg|jpeg|png|gif|webp|svg)$/i.test(l.logo || "") ? `<img class="logo" src="${esc(l.logo)}" alt="" onerror="this.remove()">` : "";

@@ -182,6 +182,7 @@ class Freio:
         self.ate = 0.0
         self.tentativa = 0
         self.desistiu = False
+        self.verificacao = False  # o último bloqueio foi a verificação do site (ninguém confirmou)
         self.ritmo = LISTA_PAUSA  # pausa mínima entre requisições desta loja (sorteada até 1,5x)
 
     def falta(self):
@@ -259,7 +260,7 @@ def buscar_na_loja(loja, cartas, nomes, parar, postar, dormir=None, freio=None, 
     indices: as cartas (posições em `cartas`) que esta loja ainda precisa buscar (None = todas). Ao
     editar a lista, as que já foram buscadas há pouco ficam de fora.
     postar(tipo, dados): "lista" (resultado de uma carta: {"i", "res"}), "listapausa" ({"segundos",
-    "tentativa"}), "listaretoma", "listadesiste" ({"de": índice da primeira carta não verificada}) e
+    "tentativa"}), "listaretoma", "listadesiste" ({"de": índice da primeira carta não verificada, "verificacao": parou na verificação do site}) e
     "listafim".
     """
     freio = freio or Freio()
@@ -281,7 +282,7 @@ def buscar_na_loja(loja, cartas, nomes, parar, postar, dormir=None, freio=None, 
         if parar.is_set():
             return
         if freio.desistiu:
-            postar("listadesiste", {"de": i})
+            postar("listadesiste", {"de": i, "verificacao": freio.verificacao})
             return
         falta = freio.falta()
         if falta > 0:
@@ -294,6 +295,7 @@ def buscar_na_loja(loja, cartas, nomes, parar, postar, dormir=None, freio=None, 
         res, bloqueou = uma_carta(loja, cartas[i], nomes.de(i), pausar)
         if bloqueou:
             if res is not None:
+                freio.verificacao = getattr(res, "msg", "") == "verificacao"
                 freio.bloqueou()
             continue
         if res is None:

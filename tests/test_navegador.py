@@ -123,6 +123,19 @@ def test_verificacao_que_nao_termina_vira_bloqueio():
     assert rel.t > nav_mod.ESPERA_VERIFICAR  # esperou a pessoa clicar na verificação, se fosse preciso
 
 
+def test_verificacao_sem_clique_deixa_a_janela_a_vista_para_quem_voltar():
+    janela = JanelaFalsa([VERIFICANDO], html=DESAFIO)
+    janela.escondida = True
+    janela.show = lambda: setattr(janela, "escondida", False)
+    janela.hide = lambda: setattr(janela, "escondida", True)
+    nav, _ = navegador_com(janela)
+    assert nav.obter("https://www.loja.example/?busca=x").status_code == 403
+    assert not janela.escondida  # continua mostrando a verificação
+    janela.estados = [PRONTA]
+    nav.obter("https://www.loja.example/?busca=y")  # a pessoa confirmou: a próxima página esconde a janela
+    assert janela.escondida
+
+
 def test_janela_fechada_pela_pessoa_vira_bloqueio_e_abre_outra_depois():
     janelas = [JanelaFalsa(["fechar"]), JanelaFalsa([PRONTA])]
     rel = Relogio()

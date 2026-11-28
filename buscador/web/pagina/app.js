@@ -397,7 +397,7 @@ function textoStatus(r) {
     case "soldout": return ["soldout", "Cadastrada, mas indisponível"];
     case "none": return ["none", "Não encontrada"];
     case "blocked": return ["blocked", r.msg === "verificacao"
-      ? "⚠ O site pediu uma verificação de segurança: abra no navegador"
+      ? "⚠ Verificação do site não concluída: busque de novo ou abra no navegador"
       : "⚠ A loja bloqueou a leitura: tente novamente em alguns segundos ou abra no navegador"];
     case "unknown": return ["unknown", r.loja.padrao ? "⚠ Não consegui ler: abra no navegador"
       : "⚠ Não consegui ler os resultados: confira se o link da loja está certo ou abra no navegador"];
@@ -666,7 +666,7 @@ function resumir() {
   if (tela.aviso) linhas.push({ texto: tela.aviso, tipo: "aviso" });
   if (conferir) linhas.push({ texto: `⚠ ${plural(conferir, "loja não pôde ser lida", "lojas não puderam ser lidas")}: confira no navegador.`, tipo: "aviso" });
   if (rs.some((r) => r.status === "blocked" && r.msg === "verificacao")) {
-    linhas.push({ texto: "A proteção do site (Cloudflare) às vezes pede uma verificação que só o navegador faz, dependendo da conexão. “Abrir só as lojas com a carta” abre essas lojas no navegador.", tipo: "dica" });
+    linhas.push({ texto: "A proteção do site (Cloudflare) pediu uma verificação que não foi concluída. Busque de novo e, se a janela da loja pedir, marque “Confirme que é humano”.", tipo: "dica" });
   }
   linhas.push(...linhaVerificacao());
   if (tela.exato && tela.nomes && !tela.nomesOk) linhas.push({ texto: "⚠ Scryfall indisponível: filtrando só pelo texto digitado.", tipo: "aviso" });
