@@ -69,9 +69,11 @@ def main():
     ponte._janela = janela
     janela.events.loaded += _fechar_abertura
     # lojas que pedem a verificação do Cloudflare são lidas por uma janela do navegador do programa
-    # (BUSCACARTAS_NAVEGADOR=sempre manda todas por ela, para testar o caminho sem o bloqueio)
-    navegador = NavegadorDaLoja()
-    rede.usar_navegador(navegador, sempre=os.environ.get("BUSCACARTAS_NAVEGADOR") == "sempre")
+    # Para testar sem ser barrado: BUSCACARTAS_NAVEGADOR=sempre manda todas as lojas pela janela, e
+    # BUSCACARTAS_NAVEGADOR=simular, além disso, mostra uma verificação de mentira antes da 1ª página de cada loja.
+    modo = os.environ.get("BUSCACARTAS_NAVEGADOR", "")
+    navegador = NavegadorDaLoja(simular=modo == "simular")
+    rede.usar_navegador(navegador, sempre=modo in ("sempre", "simular"))
     janela.events.closed += navegador.fechar
     webview.start()
 

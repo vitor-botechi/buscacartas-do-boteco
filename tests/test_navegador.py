@@ -264,3 +264,20 @@ def test_sem_navegador_ligado_continua_como_antes(monkeypatch):
     rede.usar_navegador(None)
     monkeypatch.setattr(rede.requests, "get", lambda url, **_: Resp(DESAFIO, 403))
     assert rede.get(LOJA, "https://www.loja.example/1").status_code == 403
+
+
+def test_modo_simular_mostra_verificacao_de_mentira_uma_vez_por_loja():
+    criadas = []
+    janela = JanelaFalsa([VERIFICANDO, PRONTA])
+    janela.load_html = lambda html: criadas.append("html")
+
+    def criar(titulo, url, html=None):
+        criadas.append("html" if html else "url")
+        return janela
+
+    rel = Relogio()
+    nav = NavegadorDaLoja(criar=criar, agora=rel.agora, dormir=rel.dormir, anotar=lambda t: None, simular=True)
+    nav.obter("https://www.loja.example/a", "Loja")
+    janela.estados = [PRONTA]
+    nav.obter("https://www.loja.example/b", "Loja")
+    assert criadas == ["html"] and janela.abertas == ["https://www.loja.example/b"]

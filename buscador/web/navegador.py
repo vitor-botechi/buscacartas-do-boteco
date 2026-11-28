@@ -85,8 +85,9 @@ class NavegadorDaLoja:
     anotar: função (texto) que registra cada passo (padrão: debug/navegador.txt).
     """
 
-    def __init__(self, criar=None, agora=time.monotonic, dormir=time.sleep, anotar=None):
+    def __init__(self, criar=None, agora=time.monotonic, dormir=time.sleep, anotar=None, simular=False):
         self._criar = criar or _criar_janela
+        self._simular, self._simuladas = simular, set()  # modo de teste: verificação de mentira (_simulacao)
         self.anotar = anotar or Registro()
         self._agora, self._dormir = agora, dormir
         self._lock = threading.Lock()
@@ -113,11 +114,11 @@ class NavegadorDaLoja:
             except Exception:  # noqa: BLE001
                 pass
 
-    def _abrir(self, titulo, url):
+    def _abrir(self, titulo, url, html=None):
         if self._janela is None:
             self.anotar("abrindo o navegador do programa (escondido até aparecer a verificação)")
             self._visivel = False
-            self._janela = self._criar(titulo, url)
+            self._janela = self._criar(titulo, url, html) if html else self._criar(titulo, url)
             try:
                 self._janela.events.closed += self._fechou
             except AttributeError:
@@ -128,7 +129,10 @@ class NavegadorDaLoja:
         except Exception:  # noqa: BLE001 (página ainda carregando: o marcador não é necessário)
             pass
         self._janela.set_title(titulo)
-        self._janela.load_url(url)
+        if html:
+            self._janela.load_html(html)
+        else:
+            self._janela.load_url(url)
 
     def _mostrar(self, janela, sim, loja):
         """Mostra a janela enquanto a verificação está na tela; esconde quando ela sai."""
@@ -174,7 +178,14 @@ class NavegadorDaLoja:
         if self._fechado:
             self.anotar(f"[{loja}] o programa está fechando: não abre")
             return RespostaDoNavegador("", url, 403)
-        self._abrir(f"BuscaCartas: verificação de segurança do site {loja}" if loja else "BuscaCartas", url)
+        html = None
+        if self._simular:
+            host = url.split("/")[2].lower() if "//" in url else url
+            if host not in self._simuladas:
+                self._simuladas.add(host)
+                html = _simulacao(url, loja, pede_clique=len(self._simuladas) % 2 == 0)
+                self.anotar(f"[{loja}] modo de teste: verificação de mentira antes da página")
+        self._abrir(f"BuscaCartas: verificação de segurança do site {loja}" if loja else "BuscaCartas", url, html)
         inicio = self._agora()
         desafio_visto = False
         visto = None  # último estado anotado (só anota quando muda)
@@ -214,7 +225,24 @@ class NavegadorDaLoja:
             self._dormir(INTERVALO)
 
 
-def _criar_janela(titulo, url):
+def _simulacao(url, loja, pede_clique):
+    """Página de mentira com cara de verificação do Cloudflare, para ver a janela aparecer e sumir sem
+    ser barrado (BUSCACARTAS_NAVEGADOR=simular). Passa sozinha em 3 s ou espera o clique."""
+    import html as h
+    import json
+    ir = f"location.href = {json.dumps(url)};"
+    acao = (f'<label style="display:inline-flex;gap:10px;align-items:center;border:1px solid #ccc;padding:14px 18px;'
+            f'border-radius:6px;cursor:pointer"><input type="checkbox" onchange="{h.escape(ir)}"> Confirme que é humano</label>'
+            if pede_clique else f"<p>Verificando... <script>setTimeout(function () {{ {ir} }}, 3000);</script></p>")
+    return (f"<!doctype html><html><head><meta charset='utf-8'><title>Just a moment...</title>"
+            f"<script>window._cf_chl_opt = {{ simulacao: true }};</script></head>"
+            f"<body style='font-family:Segoe UI,sans-serif;padding:40px'>"
+            f"<p style='background:#fff3cd;padding:8px 12px;border-radius:4px'>Simulação (modo de teste do BuscaCartas): "
+            f"não é o Cloudflare de verdade.</p><h2>{h.escape(loja or 'Loja')}</h2>"
+            f"<p>Verificando se você é humano. Isso pode levar alguns segundos.</p>{acao}</body></html>")
+
+
+def _criar_janela(titulo, url, html=None):
     import webview
-    return webview.create_window(titulo, url=url, width=900, height=640, hidden=True,
-                                 background_color="#ffffff")
+    return webview.create_window(titulo, url=None if html else url, html=html, width=900, height=640,
+                                 hidden=True, background_color="#ffffff")
