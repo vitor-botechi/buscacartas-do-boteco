@@ -8,22 +8,28 @@ sempre a verificação passa sozinha; se o Cloudflare pedir um clique ("Confirme
 HTML que o navegador recebeu e desenha a comanda como sempre.
 
 O ritmo não muda: uma página por vez, só quando a pessoa busca, no mesmo ritmo das outras lojas.
+Cada passo fica anotado em debug/navegador.txt (`Registro`), para diagnosticar quando não der certo.
 """
+import os
+import platform
 import threading
 import time
 
+from buscador.config import app_dir
 from buscador.lojas.ligamagic import is_challenge
 
 ESPERA_CARREGAR = 25   # segundos para a página da loja carregar (sem verificação pendente)
 ESPERA_VERIFICAR = 60  # segundos para a pessoa concluir a verificação, se o Cloudflare pedir um clique
 INTERVALO = 0.4        # de quanto em quanto tempo olha se a página terminou
 ESCONDER_DEPOIS = 2.5  # segundos sem leitura até a janela sumir
+REGISTRO_MAX = 256 * 1024  # o registro recomeça do zero quando passa deste tamanho
 
 # estado da página aberta: o marcador __bc some quando a página nova começa a carregar
 _ESTADO_JS = """(function () {
   var html = document.documentElement ? document.documentElement.outerHTML : "";
   return { velha: window.__bc === 1, pronta: document.readyState === "complete",
-           desafio: /challenges\\.cloudflare\\.com|_cf_chl_opt/.test(html) };
+           desafio: /challenges\\.cloudflare\\.com|_cf_chl_opt/.test(html),
+           titulo: document.title };
 })()"""
 
 
@@ -34,14 +40,53 @@ class RespostaDoNavegador:
         self.text, self.url, self.status_code, self.headers = text, url, status_code, {}
 
 
+class Registro:
+    """Anota cada passo da janela em debug/navegador.txt, para quem não consegue ler uma loja mandar o
+    arquivo. Só endereços das lojas, títulos das páginas e tempos: nada da pessoa."""
+
+    def __init__(self, caminho=None):
+        self._caminho = caminho or os.path.join(app_dir(), "debug", "navegador.txt")
+        self._lock = threading.Lock()
+        self._comecou = False
+
+    def __call__(self, texto):
+        with self._lock:
+            try:
+                if not self._comecou:
+                    self._comecou = True
+                    os.makedirs(os.path.dirname(self._caminho), exist_ok=True)
+                    grande = os.path.exists(self._caminho) and os.path.getsize(self._caminho) > REGISTRO_MAX
+                    from buscador import __version__
+                    with open(self._caminho, "w" if grande else "a", encoding="utf-8") as f:
+                        f.write(f"\n=== BuscaCartas {__version__} | {time.strftime('%d/%m/%Y %H:%M:%S')} | "
+                                f"{platform.platform()} ===\n")
+                with open(self._caminho, "a", encoding="utf-8") as f:
+                    f.write(f"{time.strftime('%H:%M:%S')} {texto}\n")
+            except OSError:
+                pass
+
+
+def _resumo(estado, erro=""):
+    """Uma linha com o que a janela está mostrando, para o registro."""
+    if not estado:
+        return f"sem resposta da página ({erro})" if erro else "sem resposta da página"
+    if estado.get("velha"):
+        return "ainda na página anterior"
+    return ", ".join(["verificação do Cloudflare" if estado.get("desafio") else "página da loja",
+                      "carregada" if estado.get("pronta") else "carregando",
+                      f"título \"{str(estado.get('titulo') or '')[:60]}\""])
+
+
 class NavegadorDaLoja:
     """Uma janela do programa que abre as páginas das lojas que pedem verificação (uma página por vez).
 
     criar: função (titulo, url) -> janela do pywebview (trocada nos testes).
+    anotar: função (texto) que registra cada passo (padrão: debug/navegador.txt).
     """
 
-    def __init__(self, criar=None, agora=time.monotonic, dormir=time.sleep):
+    def __init__(self, criar=None, agora=time.monotonic, dormir=time.sleep, anotar=None):
         self._criar = criar or _criar_janela
+        self.anotar = anotar or Registro()
         self._agora, self._dormir = agora, dormir
         self._lock = threading.Lock()
         self._fila = threading.Condition()
@@ -53,6 +98,8 @@ class NavegadorDaLoja:
 
     # ---- janela ----------------------------------------------------------------------------------
     def _fechou(self):
+        if not self._fechado:
+            self.anotar("a pessoa fechou a janela")
         self._janela = None  # a pessoa fechou: na próxima leitura, abre outra
 
     def fechar(self):
@@ -67,6 +114,7 @@ class NavegadorDaLoja:
 
     def _abrir(self, titulo, url):
         if self._janela is None:
+            self.anotar("abrindo a janela do navegador")
             self._janela = self._criar(titulo, url)
             try:
                 self._janela.events.closed += self._fechou
@@ -101,6 +149,7 @@ class NavegadorDaLoja:
 
         Uma página por vez; quem espera é atendido pela prioridade (0 = busca, antes de 1 = página de
         produto), e na ordem de chegada dentro dela: as buscas de todas as lojas vêm antes dos preços."""
+        chegou = self._agora()
         with self._fila:
             self._ordem += 1
             vez = (prioridade, self._ordem)
@@ -108,6 +157,8 @@ class NavegadorDaLoja:
             self._fila.wait_for(lambda: min(self._esperando) == vez)
         try:
             with self._lock:
+                espera = self._agora() - chegou
+                self.anotar(f"[{loja}] abrindo {url}" + (f" (esperou a vez {espera:.1f} s)" if espera >= 1 else ""))
                 try:
                     return self._obter(url, loja)
                 finally:
@@ -120,24 +171,33 @@ class NavegadorDaLoja:
 
     def _obter(self, url, loja):
         if self._fechado:
+            self.anotar(f"[{loja}] o programa está fechando: não abre")
             return RespostaDoNavegador("", url, 403)
         self._abrir(f"BuscaCartas: lendo {loja} (verificação de segurança do site)" if loja else "BuscaCartas", url)
         inicio = self._agora()
         desafio_visto = False
+        visto = None  # último estado anotado (só anota quando muda)
         while True:
             janela = self._janela
             if janela is None:  # fechada pela pessoa
+                self.anotar(f"[{loja}] desistiu: a janela foi fechada ({self._agora() - inicio:.1f} s)")
                 return RespostaDoNavegador("", url, 403)
+            erro = ""
             try:
                 estado = janela.evaluate_js(_ESTADO_JS) or {}
-            except Exception:  # noqa: BLE001 (entre uma página e outra)
-                estado = {}
+            except Exception as e:  # noqa: BLE001 (entre uma página e outra)
+                estado, erro = {}, type(e).__name__
+            resumo = _resumo(estado, erro)
+            if resumo != visto:
+                visto = resumo
+                self.anotar(f"[{loja}] {self._agora() - inicio:5.1f} s: {resumo}")
             if estado and not estado.get("velha"):
                 if estado.get("desafio"):
                     desafio_visto = True
                 elif estado.get("pronta"):
                     html = janela.evaluate_js("document.documentElement.outerHTML") or ""
                     if not is_challenge(html):
+                        self.anotar(f"[{loja}] lida em {self._agora() - inicio:.1f} s ({len(html)} caracteres)")
                         return RespostaDoNavegador(html, janela.get_current_url() or url)
             limite = ESPERA_VERIFICAR if desafio_visto else ESPERA_CARREGAR
             if self._agora() - inicio > limite:
@@ -146,6 +206,8 @@ class NavegadorDaLoja:
                     html = janela.evaluate_js("document.documentElement.outerHTML") or ""
                 except Exception:  # noqa: BLE001
                     pass
+                self.anotar(f"[{loja}] desistiu depois de {limite} s: "
+                            + ("a verificação não terminou" if desafio_visto else "a página não carregou"))
                 return RespostaDoNavegador(html, url, 403)
             self._dormir(INTERVALO)
 

@@ -5,7 +5,7 @@ import pytest
 
 from buscador import rede
 from buscador.web import navegador as nav_mod
-from buscador.web.navegador import NavegadorDaLoja, RespostaDoNavegador
+from buscador.web.navegador import NavegadorDaLoja, Registro, RespostaDoNavegador
 
 DESAFIO = ("<html><head><title>Just a moment...</title></head><body>"
            "<script>window._cf_chl_opt = {cType: 'managed'};</script></body></html>")
@@ -68,9 +68,11 @@ class Relogio:
             self.t += s  # a espera de esconder a janela (outra thread) não avança o relógio do teste
 
 
-def navegador_com(janela):
+def navegador_com(janela, anotar=None):
     rel = Relogio()
-    return NavegadorDaLoja(criar=lambda titulo, url: janela, agora=rel.agora, dormir=rel.dormir), rel
+    nav = NavegadorDaLoja(criar=lambda titulo, url: janela, agora=rel.agora, dormir=rel.dormir,
+                          anotar=anotar or (lambda texto: None))
+    return nav, rel
 
 
 PRONTA = {"velha": False, "pronta": True, "desafio": False}
@@ -105,7 +107,8 @@ def test_verificacao_que_nao_termina_vira_bloqueio():
 def test_janela_fechada_pela_pessoa_vira_bloqueio_e_abre_outra_depois():
     janelas = [JanelaFalsa(["fechar"]), JanelaFalsa([PRONTA])]
     rel = Relogio()
-    nav = NavegadorDaLoja(criar=lambda titulo, url: janelas.pop(0), agora=rel.agora, dormir=rel.dormir)
+    nav = NavegadorDaLoja(criar=lambda titulo, url: janelas.pop(0), agora=rel.agora, dormir=rel.dormir,
+                          anotar=lambda texto: None)
     assert nav.obter("https://www.loja.example/a").status_code == 403
     assert nav.obter("https://www.loja.example/b").status_code == 200
 
@@ -149,9 +152,35 @@ def test_ao_fechar_o_programa_a_janela_fecha_e_nao_abre_outra():
     assert nav.obter("https://www.loja.example/b").status_code == 403
 
 
+def test_registro_anota_so_quando_o_estado_muda():
+    notas = []
+    janela = JanelaFalsa([CARREGANDO, VERIFICANDO, VERIFICANDO, VERIFICANDO, PRONTA])
+    nav, _ = navegador_com(janela, anotar=notas.append)
+    nav.obter("https://www.loja.example/?busca=x", "Loja Teste")
+    assert sum("verificação do Cloudflare" in n for n in notas) == 1
+    assert "abrindo a janela do navegador" in notas and "lida em" in notas[-1]
+
+
+def test_registro_conta_por_que_desistiu():
+    notas = []
+    nav, _ = navegador_com(JanelaFalsa([VERIFICANDO], html=DESAFIO), anotar=notas.append)
+    nav.obter("https://www.loja.example/?busca=x", "Loja Teste")
+    assert "a verificação não terminou" in notas[-1]
+
+
+def test_registro_grava_no_arquivo_com_cabecalho(tmp_path):
+    caminho = tmp_path / "debug" / "navegador.txt"
+    reg = Registro(str(caminho))
+    reg("primeira")
+    reg("segunda")
+    linhas = caminho.read_text(encoding="utf-8").strip().splitlines()
+    assert linhas[0].startswith("=== BuscaCartas") and linhas[1].endswith("primeira") and len(linhas) == 3
+
+
 class NavFalso:
     def __init__(self):
-        self.pedidos = []
+        self.pedidos, self.notas = [], []
+        self.anotar = self.notas.append
 
     def obter(self, url, loja="", prioridade=1):
         self.pedidos.append(url)
@@ -184,6 +213,7 @@ def test_loja_que_pede_verificacao_passa_a_ir_pelo_navegador(com_navegador):
     assert r.text == "<html>pela janela</html>"
     rede.get(LOJA, "https://www.loja.example/2")  # a mesma loja: direto pela janela
     assert pedidos == ["https://www.loja.example/1"]
+    assert nav.notas == ["[Loja Teste] pediu a verificação (HTTP 403): vai pelo navegador"]
     assert nav.pedidos == ["https://www.loja.example/1", "https://www.loja.example/2"]
 
 

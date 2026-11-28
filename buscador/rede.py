@@ -142,9 +142,14 @@ def get(store, url):
     if usar and (_sempre or host in _pelo_navegador):
         return _pelo_nav(nav, store, url)
     r = requests.get(url, headers=HEADERS, timeout=TIMEOUT)
-    if usar and is_challenge(r.text, getattr(r, "headers", None)):
-        _pelo_navegador.add(host)
-        return _pelo_nav(nav, store, url)
+    if nav is not None and is_challenge(r.text, getattr(r, "headers", None)):
+        anotar = getattr(nav, "anotar", None)
+        if anotar:
+            anotar(f"[{store.get('name', '')}] pediu a verificação (HTTP {r.status_code}): "
+                   + ("vai pelo navegador" if usar else "busca de lista, sem o navegador"))
+        if usar:
+            _pelo_navegador.add(host)
+            return _pelo_nav(nav, store, url)
     return r
 
 
