@@ -93,6 +93,8 @@ class LojaFalsa:
                      Item(carta + " (Art Card)", None, "https://loja.example/art"),
                      Item("Outra " + carta, None, "https://loja.example/outra")]
             return StoreResult(loja, "busca", "found", itens)
+        if status == "verificacao":  # a loja pediu a verificação do site e ninguém confirmou
+            return StoreResult(loja, "busca", "blocked", msg="verificacao")
         return StoreResult(loja, "busca", status)
 
     def produto(self, loja, url):
@@ -159,7 +161,13 @@ def test_desiste_depois_das_esperas(monkeypatch):
     LojaFalsa(monkeypatch, buscas={"A": ["found"], "B": ["blocked"]})
     eventos, _ = rodar(["A", "B", "C"], retomar=(60, 120))
     assert [t for t, _ in eventos] == ["lista", "listapausa", "listaretoma", "listapausa", "listaretoma", "listadesiste"]
-    assert eventos[-1][1] == {"de": 1}
+    assert eventos[-1][1] == {"de": 1, "verificacao": False}
+
+
+def test_desiste_na_verificacao_avisa_o_motivo(monkeypatch):
+    LojaFalsa(monkeypatch, buscas={"A": ["verificacao"]})
+    eventos, _ = rodar(["A"], retomar=(60,))
+    assert eventos[-1] == ("listadesiste", {"de": 0, "verificacao": True})
 
 
 def test_cancelar_para_no_meio_da_espera(monkeypatch):

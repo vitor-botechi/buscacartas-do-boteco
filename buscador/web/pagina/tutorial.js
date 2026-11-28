@@ -63,6 +63,9 @@ const PASSOS = [
   { alvo: () => [$("voltar"), $("avancar"), $("recolher")],
     titulo: "Voltar e Avançar", texto: "◀ Voltar e Avançar ▶ (ou os botões laterais do mouse) passam pelas suas buscas. “Recolher tudo” fecha as comandas." },
   { alvo: () => $("exato").closest("label"), titulo: "Só a carta certa", texto: "Marque para esconder as cartas de nome parecido." },
+  { titulo: "Verificação de segurança", texto: "Às vezes o site de uma loja pede uma verificação (Cloudflare), dependendo da sua conexão. "
+      + "Uma janela da loja aparece sozinha e quase sempre some em poucos segundos. Se ela pedir, marque “Confirme que é humano”: "
+      + "sem isso, essa loja fica de fora. A loja aparece com 🛡 e demora um pouco mais." },
   { alvo: () => $("ajuda"), titulo: "Pronto!", texto: "Quer ver de novo? É só clicar aqui.", fim: "Bora buscar!" },
 ];
 

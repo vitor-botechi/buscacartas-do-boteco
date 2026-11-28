@@ -43,6 +43,7 @@ Dá para rever quando quiser.
 - **Carregar todos os preços:** quando a loja tem muitos resultados, mostra o menor preço de cada um.
 - **Adicionar loja:** cole o link de outra loja que use o mesmo sistema (o da LigaMagic).
 - **Voltar e Avançar** entre as buscas, e **Recolher tudo** para ver só o resumo.
+- **Verificação de segurança:** dependendo da sua conexão, o site de uma loja pode pedir uma verificação (Cloudflare). Uma janela da loja aparece sozinha e quase sempre some em poucos segundos; se ela pedir, marque **Confirme que é humano**. Essa loja aparece com 🛡 e demora um pouco mais. Sem a confirmação, ela fica de fora da busca.
 
 ![Arte da carta ao parar o mouse no nome da edição](docs/imagens/arte-da-carta.png)
 

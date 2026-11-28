@@ -4,6 +4,8 @@ import os
 import sys
 
 from buscador import __version__
+from buscador import rede
+from buscador.web.navegador import Navegador
 from buscador.web.ponte import Ponte
 
 # a versão também fica no título: num print da tela, dá para saber qual versão a pessoa usa
@@ -66,6 +68,13 @@ def main():
     )
     ponte._janela = janela
     janela.events.loaded += _fechar_abertura
+    # lojas que pedem a verificação do Cloudflare são lidas por uma janela do navegador do programa
+    # Para testar sem ser barrado: BUSCACARTAS_NAVEGADOR=sempre manda todas as lojas pela janela, e
+    # BUSCACARTAS_NAVEGADOR=simular, além disso, mostra uma verificação de mentira antes da 1ª página de cada loja.
+    modo = os.environ.get("BUSCACARTAS_NAVEGADOR", "")
+    navegador = Navegador(simular=modo == "simular")
+    rede.usar_navegador(navegador, sempre=modo in ("sempre", "simular"))
+    janela.events.closed += navegador.fechar
     webview.start()
 
 

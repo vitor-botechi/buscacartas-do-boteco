@@ -19,6 +19,17 @@ function duracaoTexto(seg) {
 function linhaDuracao() {
   return tela.duracao ? [{ texto: `⏱ Busca completa em ${duracaoTexto(tela.duracao)}.`, tipo: "tempo" }] : [];
 }
+// "A", "A e B", "A, B e C"
+function juntarNomes(nomes) {
+  return nomes.length < 2 ? nomes.join("") : `${nomes.slice(0, -1).join(", ")} e ${nomes[nomes.length - 1]}`;
+}
+// lojas que pediram a verificação de segurança do site (lidas pelo navegador do programa, mais devagar)
+function linhaVerificacao() {
+  const nomes = (tela.verificadas || []).map((u) => tela.res[u] && tela.res[u].loja.nome).filter(Boolean);
+  if (!nomes.length) return [];
+  return [{ texto: `🛡 ${juntarNomes(nomes)} ${nomes.length === 1 ? "pediu" : "pediram"} uma verificação de segurança do site: `
+    + "a leitura vai pelo navegador do programa e demora um pouco mais.", tipo: "dica" }];
+}
 
 function idade(seg) {
   let m = Math.floor(seg / 60);
@@ -38,6 +49,7 @@ function novaTela() {
   return {
     sid: 0, carta: "", exato: false, nomes: null, nomesOk: true, tempo: Date.now(),
     inicio: Date.now(), duracao: 0,  // quanto a busca levou até terminar (segundos; 0 = não terminou)
+    verificadas: [],  // lojas que pediram a verificação de segurança do site (url)
     ordem: [], res: {}, pendentes: 0, lojasTotal: 0, lojasFeitas: 0,
     autoAtivo: 0, autoTotal: 0, autoFeito: 0, carregando: {}, aviso: "", liberaEm: 0, bloqueio: "",
     abertos: {}, fechadas: {}, expandidas: {}, recolhido: false, detalhes: {},
@@ -309,6 +321,11 @@ const app = {
       tela.res[dados.loja.url] = dados;
       tela.pendentes = Math.max(0, tela.pendentes - 1);
       tela.lojasFeitas += 1;
+    } else if (tipo === "verificando") {
+      const r = tela.res[dados];
+      if (r && r.status === "buscando") r.status = "verificando";
+      tela.verificadas = tela.verificadas || [];
+      if (!tela.verificadas.includes(dados)) tela.verificadas.push(dados);
     } else if (tipo === "names") {
       aplicarNomes(tela, dados);
     } else if (tipo === "offers") {
@@ -373,13 +390,14 @@ function textoStatus(r) {
   const itens = visiveis(r);
   switch (r.status) {
     case "buscando": return ["buscando", '<span class="girando"></span>Buscando…'];
+    case "verificando": return ["buscando", '<span class="girando"></span>O site pediu uma verificação: lendo pelo navegador do programa…'];
     case "found":
       if (itens.length) return ["found", `✓ Encontrada · ${plural(itens.length, "resultado", "resultados")}`];
       return ["exato", `Nenhum com o nome exato (${r.itens.length} parecidos escondidos)`];
     case "soldout": return ["soldout", "Cadastrada, mas indisponível"];
     case "none": return ["none", "Não encontrada"];
     case "blocked": return ["blocked", r.msg === "verificacao"
-      ? "⚠ O site pediu uma verificação de segurança: abra no navegador"
+      ? "⚠ Verificação do site não concluída: busque de novo ou abra no navegador"
       : "⚠ A loja bloqueou a leitura: tente novamente em alguns segundos ou abra no navegador"];
     case "unknown": return ["unknown", r.loja.padrao ? "⚠ Não consegui ler: abra no navegador"
       : "⚠ Não consegui ler os resultados: confira se o link da loja está certo ou abra no navegador"];
@@ -588,7 +606,11 @@ function desenhar() {
     }
     desenharProgresso();
     if (tela.pendentes === 0) resumirLista();
-    else avisarLinhas([{ texto: "As cartas aparecem conforme cada loja responde: clique num preço para abrir a carta na loja e já ir comprando. Cancelar guarda o que já chegou.", tipo: "dica" }]);
+    else {
+      const verif = tela.lista.lojas.filter((l) => tela.lista.estado[l.url].verificou).map((l) => l.nome);
+      avisarLinhas([{ texto: "As cartas aparecem conforme cada loja responde: clique num preço para abrir a carta na loja e já ir comprando. Cancelar guarda o que já chegou.", tipo: "dica" }]
+        .concat(verif.length ? [{ texto: `🛡 ${juntarNomes(verif)} ${verif.length === 1 ? "pediu" : "pediram"} uma verificação de segurança do site: a leitura vai pelo navegador do programa e demora um pouco mais.`, tipo: "dica" }] : []));
+    }
     return;
   }
   if (!tela.ordem.length) {
@@ -601,6 +623,10 @@ function desenhar() {
   area.scrollTop = rolagem;
   desenharProgresso();
   if (tela.ordem.length && tela.pendentes === 0) resumir();
+  else if (tela.pendentes > 0 && (tela.verificadas || []).length) {
+    avisarLinhas([{ texto: `Buscando “${tela.carta}” em ${plural(tela.ordem.length, "loja", "lojas")}…`, tipo: "principal" }]
+      .concat(linhaVerificacao()));
+  }
 }
 
 function desenharProgresso() {
@@ -640,8 +666,9 @@ function resumir() {
   if (tela.aviso) linhas.push({ texto: tela.aviso, tipo: "aviso" });
   if (conferir) linhas.push({ texto: `⚠ ${plural(conferir, "loja não pôde ser lida", "lojas não puderam ser lidas")}: confira no navegador.`, tipo: "aviso" });
   if (rs.some((r) => r.status === "blocked" && r.msg === "verificacao")) {
-    linhas.push({ texto: "A proteção do site (Cloudflare) às vezes pede uma verificação que só o navegador faz, dependendo da conexão. “Abrir só as lojas com a carta” abre essas lojas no navegador.", tipo: "dica" });
+    linhas.push({ texto: "A proteção do site (Cloudflare) pediu uma verificação que não foi concluída. Busque de novo e, se a janela da loja pedir, marque “Confirme que é humano”.", tipo: "dica" });
   }
+  linhas.push(...linhaVerificacao());
   if (tela.exato && tela.nomes && !tela.nomesOk) linhas.push({ texto: "⚠ Scryfall indisponível: filtrando só pelo texto digitado.", tipo: "aviso" });
   // 3) como usar
   if (tela.autoAtivo > 0) {
