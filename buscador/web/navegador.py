@@ -9,7 +9,9 @@ sempre que a verificação do Cloudflare está na tela: a verificação acontece
 escondida. Quase sempre ela passa sozinha em poucos segundos e a janela some; se o Cloudflare pedir um
 clique ("Confirme que é humano"), quem clica é a pessoa: o programa nunca clica nem resolve o desafio.
 
-O ritmo não muda: uma página por vez, só quando a pessoa busca, no mesmo ritmo das outras lojas.
+Cada loja que pediu a verificação tem a sua janela (`Navegador` guarda uma `NavegadorDaLoja` por loja):
+as lojas são lidas em paralelo, como pelo pedido simples, e cada uma passa pela própria verificação. O
+ritmo não muda: uma página por vez em cada loja, no ritmo de quem pediu (busca, preços ou lista).
 Cada passo fica anotado em debug/navegador.txt (`Registro`), para diagnosticar quando não der certo.
 """
 import os
@@ -28,9 +30,10 @@ REGISTRO_MAX = 256 * 1024  # o registro recomeça do zero quando passa deste tam
 # estado da página aberta: o marcador __bc some quando a página nova começa a carregar
 _ESTADO_JS = """(function () {
   var html = document.documentElement ? document.documentElement.outerHTML : "";
+  var navegacao = (performance.getEntriesByType && performance.getEntriesByType("navigation")[0]) || {};
   return { velha: window.__bc === 1, pronta: document.readyState === "complete",
            desafio: /challenges\\.cloudflare\\.com|_cf_chl_opt/.test(html),
-           titulo: document.title };
+           titulo: document.title, status: navegacao.responseStatus || 0 };
 })()"""
 
 
@@ -78,11 +81,61 @@ def _resumo(estado, erro=""):
                       f"título \"{str(estado.get('titulo') or '')[:60]}\""])
 
 
+def _host(url):
+    return url.split("/")[2].lower() if "//" in url else url.lower()
+
+
+class Navegador:
+    """O navegador do programa: uma janela (NavegadorDaLoja) para cada loja que pediu a verificação, criada
+    na primeira página dela. Lojas diferentes são lidas em paralelo; a mesma loja, uma página por vez."""
+
+    def __init__(self, criar=None, agora=time.monotonic, dormir=time.sleep, anotar=None, simular=False):
+        self.anotar = anotar or Registro()
+        self._criar, self._agora, self._dormir = criar, agora, dormir
+        self._simular, self._simulacoes = simular, 0
+        self._lojas = {}
+        self._lock = threading.Lock()
+        self._fechado = False
+
+    def _proxima_simulacao(self):
+        """Modo de teste: as verificações de mentira alternam entre passar sozinha e pedir o clique."""
+        with self._lock:
+            self._simulacoes += 1
+            return self._simulacoes % 2 == 0
+
+    def da_loja(self, url):
+        with self._lock:
+            if self._fechado:
+                return None
+            host = _host(url)
+            if host not in self._lojas:
+                self._lojas[host] = NavegadorDaLoja(
+                    criar=self._criar, agora=self._agora, dormir=self._dormir, anotar=self.anotar,
+                    simular=self._proxima_simulacao if self._simular else False)
+            return self._lojas[host]
+
+    def obter(self, url, loja="", prioridade=1):
+        nav = self.da_loja(url)
+        if nav is None:
+            return RespostaDoNavegador("", url, 403)
+        return nav.obter(url, loja, prioridade)
+
+    def fechar(self):
+        """Fecha todas as janelas (ao fechar o programa)."""
+        with self._lock:
+            self._fechado = True
+            lojas = list(self._lojas.values())
+        for nav in lojas:
+            nav.fechar()
+
+
 class NavegadorDaLoja:
-    """Uma janela do programa que abre as páginas das lojas que pedem verificação (uma página por vez).
+    """A janela de uma loja que pede verificação (uma página por vez, na ordem de prioridade).
 
     criar: função (titulo, url) -> janela do pywebview (trocada nos testes).
     anotar: função (texto) que registra cada passo (padrão: debug/navegador.txt).
+    simular: modo de teste (verificação de mentira antes da 1ª página): True, ou uma função que diz se
+    a verificação de mentira pede o clique.
     """
 
     def __init__(self, criar=None, agora=time.monotonic, dormir=time.sleep, anotar=None, simular=False):
@@ -180,10 +233,11 @@ class NavegadorDaLoja:
             return RespostaDoNavegador("", url, 403)
         html = None
         if self._simular:
-            host = url.split("/")[2].lower() if "//" in url else url
+            host = _host(url)
             if host not in self._simuladas:
                 self._simuladas.add(host)
-                html = _simulacao(url, loja, pede_clique=len(self._simuladas) % 2 == 0)
+                pede = self._simular() if callable(self._simular) else len(self._simuladas) % 2 == 0
+                html = _simulacao(url, loja, pede_clique=pede)
                 self.anotar(f"[{loja}] modo de teste: verificação de mentira antes da página")
         self._abrir(f"BuscaCartas: verificação de segurança do site {loja}" if loja else "BuscaCartas", url, html)
         inicio = self._agora()
@@ -210,8 +264,10 @@ class NavegadorDaLoja:
                 elif estado.get("pronta"):
                     html = janela.evaluate_js("document.documentElement.outerHTML") or ""
                     if not is_challenge(html):
-                        self.anotar(f"[{loja}] lida em {self._agora() - inicio:.1f} s ({len(html)} caracteres)")
-                        return RespostaDoNavegador(html, janela.get_current_url() or url)
+                        codigo = estado.get("status") or 200  # 0: o navegador não informou
+                        self.anotar(f"[{loja}] lida em {self._agora() - inicio:.1f} s ({len(html)} caracteres"
+                                    + (f", HTTP {codigo})" if codigo != 200 else ")"))
+                        return RespostaDoNavegador(html, janela.get_current_url() or url, codigo)
             limite = ESPERA_VERIFICAR if desafio_visto else ESPERA_CARREGAR
             if self._agora() - inicio > limite:
                 html = ""

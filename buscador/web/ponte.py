@@ -5,7 +5,7 @@ Regras:
   AutoCtl da busca anterior é parado; a página ignora acontecimentos com sid antigo.
 - Acontecimentos da busca vão para a página por app.evento(tipo, sid, dados). Tipos: result, names,
   offers, autostart, autostep, autoend, autostop; e, na busca de uma lista (buscar_lista), lista,
-  listapausa, listaretoma, listadesiste e listafim.
+  listapausa, listaretoma, listaverifica, listadesiste e listafim.
 - O pywebview roda cada chamada da página numa thread própria, por isso "detalhes" e "nomes_exatos"
   podem esperar a resposta da loja sem travar a janela.
 - Atributos começam com "_" para o pywebview não expô-los à página.
@@ -406,10 +406,20 @@ class Ponte:
 
         def loja_job(loja, indices):
             postar = postar_de(loja)
+            avisou = []
+
+            def verificando():  # a loja pediu a verificação: a página marca a loja com 🛡 (uma vez)
+                if not avisou:
+                    avisou.append(1)
+                    postar("listaverifica", {})
+
+            rede.ao_usar_navegador(verificando)
             try:
                 lista.buscar_na_loja(loja, nomes_cartas, nomes, ctl.stop, postar, freio=lista.Freio(), indices=indices)
             except Exception as e:  # noqa: BLE001 - uma loja com erro não derruba as outras
                 postar("listadesiste", {"de": -1, "msg": f"{type(e).__name__}: {e}"[:120]})
+            finally:
+                rede.ao_usar_navegador(None)
 
         def comecar(buscar):
             # buscar: {url da loja: [posições das cartas a buscar]}; loja que não aparece busca todas

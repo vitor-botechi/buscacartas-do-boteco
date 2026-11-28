@@ -21,7 +21,6 @@ from buscador.config import (
     LISTA_PAUSA_PASSO,
     LISTA_RETOMAR,
 )
-from buscador import rede
 from buscador.rede import fetch_product, safe_search
 from buscador.scryfall import matches_exact
 from buscador.texto import clean_card_name, is_art_card, norm
@@ -254,12 +253,6 @@ def buscar_na_loja(loja, cartas, nomes, parar, postar, dormir=None, freio=None, 
     "tentativa"}), "listaretoma", "listadesiste" ({"de": índice da primeira carta não verificada}) e
     "listafim".
     """
-    # muitas páginas seguidas: o navegador do programa fica só para a busca de uma carta
-    with rede.sem_navegador():
-        _buscar_na_loja(loja, cartas, nomes, parar, postar, dormir, freio, indices)
-
-
-def _buscar_na_loja(loja, cartas, nomes, parar, postar, dormir, freio, indices):
     freio = freio or Freio()
     primeira = [True]
 

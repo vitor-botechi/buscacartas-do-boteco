@@ -606,7 +606,11 @@ function desenhar() {
     }
     desenharProgresso();
     if (tela.pendentes === 0) resumirLista();
-    else avisarLinhas([{ texto: "As cartas aparecem conforme cada loja responde: clique num preço para abrir a carta na loja e já ir comprando. Cancelar guarda o que já chegou.", tipo: "dica" }]);
+    else {
+      const verif = tela.lista.lojas.filter((l) => tela.lista.estado[l.url].verificou).map((l) => l.nome);
+      avisarLinhas([{ texto: "As cartas aparecem conforme cada loja responde: clique num preço para abrir a carta na loja e já ir comprando. Cancelar guarda o que já chegou.", tipo: "dica" }]
+        .concat(verif.length ? [{ texto: `🛡 ${juntarNomes(verif)} ${verif.length === 1 ? "pediu" : "pediram"} uma verificação de segurança do site: a leitura vai pelo navegador do programa e demora um pouco mais.`, tipo: "dica" }] : []));
+    }
     return;
   }
   if (!tela.ordem.length) {

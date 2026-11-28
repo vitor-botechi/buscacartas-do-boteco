@@ -147,6 +147,8 @@ function eventoLista(tipo, d) {
     ligarRelogioLista();
   } else if (tipo === "listaretoma") {
     e.pausaAte = 0;
+  } else if (tipo === "listaverifica") {
+    e.verificou = true;  // a loja pediu a verificação do site: lida pelo navegador do programa
   } else if (tipo === "listadesiste" || tipo === "listafim") {
     e.pausaAte = 0;
     if (tipo === "listafim") e.fim = true; else e.desistiu = true;
@@ -309,7 +311,8 @@ function andamento(L) {
     if (e.fim) { t = "✓ pronta"; cls = "ok"; } else if (e.desistiu) { t = "parou"; cls = "parou"; } else if (e.pausaAte > Date.now()) {
       t = `pausada, volta em <span data-volta-em="${e.pausaAte}">${Math.ceil((e.pausaAte - Date.now()) / 1000)}</span> s`; cls = "pausa";
     }
-    return `<span class="chip-loja ${cls}" style="--cor-loja:${corDaLoja(l)}">${esc(l.nome)} · ${t}</span>`;
+    const escudo = e.verificou ? '<span title="O site pediu uma verificação de segurança: a leitura vai pelo navegador do programa e demora um pouco mais">🛡 </span>' : "";
+    return `<span class="chip-loja ${cls}" style="--cor-loja:${corDaLoja(l)}">${escudo}${esc(l.nome)} · ${t}</span>`;
   }).join("");
   const pct = (feitasTodas / (n * L.lojas.length)) * 100;
   return `<div class="lista-andamento">

@@ -246,18 +246,57 @@ def test_aviso_de_verificacao_so_quando_vai_pelo_navegador(com_navegador):
     assert avisos == [1]
 
 
-def test_busca_de_lista_nao_usa_o_navegador(com_navegador):
-    nav, _ = com_navegador
-    resultado = {}
+def test_cada_loja_tem_a_sua_janela_e_elas_leem_em_paralelo():
+    criadas = []
+    segura = threading.Event()
 
-    def na_lista():
-        with rede.sem_navegador():
-            resultado["r"] = rede.get(LOJA, "https://www.loja.example/1")
+    class JanelaQueSegura(JanelaFalsa):
+        def evaluate_js(self, script):
+            if "loja-a" in self.abertas_em:
+                segura.wait(5)  # a loja A fica carregando até a B terminar
+            return super().evaluate_js(script)
 
-    t = threading.Thread(target=na_lista)
+    def criar(titulo, url):
+        janela = JanelaQueSegura([PRONTA])
+        janela.abertas_em = url
+        criadas.append(janela)
+        return janela
+
+    nav = nav_mod.Navegador(criar=criar, anotar=lambda t: None)
+    t = threading.Thread(target=nav.obter, args=("https://www.loja-a.example/x",))
     t.start()
-    t.join()
-    assert resultado["r"].status_code == 403 and nav.pedidos == []
+    r = nav.obter("https://www.loja-b.example/x")  # não espera a loja A
+    segura.set()
+    t.join(5)
+    assert r.status_code == 200 and len(criadas) == 2
+
+
+def test_fechar_o_programa_fecha_as_janelas_de_todas_as_lojas():
+    destruidas = []
+
+    def criar(titulo, url):
+        janela = JanelaFalsa([PRONTA])
+        janela.destroy = lambda: destruidas.append(url)
+        return janela
+
+    nav = nav_mod.Navegador(criar=criar, anotar=lambda t: None)
+    nav.obter("https://www.loja-a.example/x")
+    nav.obter("https://www.loja-b.example/x")
+    nav.fechar()
+    assert len(destruidas) == 2 and nav.obter("https://www.loja-c.example/x").status_code == 403
+
+
+def test_pagina_de_erro_da_loja_pelo_navegador_vira_bloqueio():
+    janela = JanelaFalsa([{**PRONTA, "status": 429}])
+    nav, _ = navegador_com(janela)
+    assert nav.obter("https://www.loja.example/x").status_code == 429
+
+
+def test_simulacao_alterna_entre_passar_sozinha_e_pedir_clique():
+    nav = nav_mod.Navegador(criar=lambda titulo, url, html=None: JanelaFalsa([PRONTA]), anotar=lambda t: None,
+                            simular=True)
+    pedidos = [nav._proxima_simulacao() for _ in range(4)]
+    assert pedidos == [False, True, False, True]
 
 
 def test_sem_navegador_ligado_continua_como_antes(monkeypatch):
