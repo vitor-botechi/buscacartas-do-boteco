@@ -1,11 +1,13 @@
 """Navegador do programa: lê as lojas que pedem a verificação de segurança do Cloudflare.
 
 Algumas conexões recebem, já no primeiro pedido, a página "Just a moment..." do Cloudflare: um teste que
-só um navegador de verdade passa. Para essas lojas, o programa abre a página numa janela própria, à vista
-da pessoa, com o navegador que o pywebview já usa (no Windows, o Edge/WebView2), sem disfarce nenhum. Quase
-sempre a verificação passa sozinha; se o Cloudflare pedir um clique ("Confirme que é humano"), quem clica
-é a pessoa: o programa nunca clica nem resolve o desafio. Com a página da loja aberta, o programa lê o
-HTML que o navegador recebeu e desenha a comanda como sempre.
+só um navegador de verdade passa. Para essas lojas, o programa abre a página com o navegador que o
+pywebview já usa (no Windows, o Edge/WebView2), sem disfarce nenhum, e lê o HTML que ele recebeu.
+
+A janela fica escondida enquanto mostra a página da loja (o mesmo que o pedido simples leria) e aparece
+sempre que a verificação do Cloudflare está na tela: a verificação acontece à vista da pessoa, nunca
+escondida. Quase sempre ela passa sozinha em poucos segundos e a janela some; se o Cloudflare pedir um
+clique ("Confirme que é humano"), quem clica é a pessoa: o programa nunca clica nem resolve o desafio.
 
 O ritmo não muda: uma página por vez, só quando a pessoa busca, no mesmo ritmo das outras lojas.
 Cada passo fica anotado em debug/navegador.txt (`Registro`), para diagnosticar quando não der certo.
@@ -21,7 +23,6 @@ from buscador.lojas.ligamagic import is_challenge
 ESPERA_CARREGAR = 25   # segundos para a página da loja carregar (sem verificação pendente)
 ESPERA_VERIFICAR = 60  # segundos para a pessoa concluir a verificação, se o Cloudflare pedir um clique
 INTERVALO = 0.4        # de quanto em quanto tempo olha se a página terminou
-ESCONDER_DEPOIS = 2.5  # segundos sem leitura até a janela sumir
 REGISTRO_MAX = 256 * 1024  # o registro recomeça do zero quando passa deste tamanho
 
 # estado da página aberta: o marcador __bc some quando a página nova começa a carregar
@@ -94,7 +95,7 @@ class NavegadorDaLoja:
         self._ordem = 0
         self._janela = None
         self._fechado = False  # o programa está fechando: não abre mais janela
-        self._ultima = 0.0
+        self._visivel = False
 
     # ---- janela ----------------------------------------------------------------------------------
     def _fechou(self):
@@ -114,7 +115,8 @@ class NavegadorDaLoja:
 
     def _abrir(self, titulo, url):
         if self._janela is None:
-            self.anotar("abrindo a janela do navegador")
+            self.anotar("abrindo o navegador do programa (escondido até aparecer a verificação)")
+            self._visivel = False
             self._janela = self._criar(titulo, url)
             try:
                 self._janela.events.closed += self._fechou
@@ -127,19 +129,18 @@ class NavegadorDaLoja:
             pass
         self._janela.set_title(titulo)
         self._janela.load_url(url)
-        self._janela.show()
 
-    def _esconder_depois(self):
-        """Some com a janela se nenhuma loja for lida em seguida (evita piscar entre uma loja e outra)."""
-        def talvez_esconder():
-            self._dormir(ESCONDER_DEPOIS)
-            with self._lock:
-                if self._janela is not None and self._agora() - self._ultima >= ESCONDER_DEPOIS - 0.05:
-                    try:
-                        self._janela.hide()
-                    except Exception:  # noqa: BLE001
-                        pass
-        threading.Thread(target=talvez_esconder, daemon=True).start()
+    def _mostrar(self, janela, sim, loja):
+        """Mostra a janela enquanto a verificação está na tela; esconde quando ela sai."""
+        if sim == self._visivel:
+            return
+        self._visivel = sim
+        self.anotar(f"[{loja}] " + ("mostrando a janela: verificação do Cloudflare na tela" if sim
+                                    else "escondendo a janela"))
+        try:
+            janela.show() if sim else janela.hide()
+        except Exception:  # noqa: BLE001
+            pass
 
     # ---- leitura ---------------------------------------------------------------------------------
     def obter(self, url, loja="", prioridade=1):
@@ -162,8 +163,8 @@ class NavegadorDaLoja:
                 try:
                     return self._obter(url, loja)
                 finally:
-                    self._ultima = self._agora()
-                    self._esconder_depois()
+                    if self._janela is not None:
+                        self._mostrar(self._janela, False, loja)
         finally:
             with self._fila:
                 self._esperando.remove(vez)
@@ -173,7 +174,7 @@ class NavegadorDaLoja:
         if self._fechado:
             self.anotar(f"[{loja}] o programa está fechando: não abre")
             return RespostaDoNavegador("", url, 403)
-        self._abrir(f"BuscaCartas: lendo {loja} (verificação de segurança do site)" if loja else "BuscaCartas", url)
+        self._abrir(f"BuscaCartas: verificação de segurança do site {loja}" if loja else "BuscaCartas", url)
         inicio = self._agora()
         desafio_visto = False
         visto = None  # último estado anotado (só anota quando muda)
@@ -192,6 +193,7 @@ class NavegadorDaLoja:
                 visto = resumo
                 self.anotar(f"[{loja}] {self._agora() - inicio:5.1f} s: {resumo}")
             if estado and not estado.get("velha"):
+                self._mostrar(janela, bool(estado.get("desafio")), loja)
                 if estado.get("desafio"):
                     desafio_visto = True
                 elif estado.get("pronta"):
@@ -214,5 +216,5 @@ class NavegadorDaLoja:
 
 def _criar_janela(titulo, url):
     import webview
-    return webview.create_window(titulo, url=url, width=900, height=640, focus=False,
+    return webview.create_window(titulo, url=url, width=900, height=640, hidden=True,
                                  background_color="#ffffff")

@@ -87,6 +87,25 @@ def test_espera_a_verificacao_passar_e_le_a_pagina():
     assert (r.status_code, r.text) == (200, janela.html)
 
 
+def test_janela_so_aparece_enquanto_a_verificacao_esta_na_tela():
+    janela = JanelaFalsa([CARREGANDO, VERIFICANDO, PRONTA])
+    janela.escondida = True  # é criada escondida
+    vistas = []
+    janela.show = lambda: (vistas.append("mostra"), setattr(janela, "escondida", False))
+    janela.hide = lambda: (vistas.append("esconde"), setattr(janela, "escondida", True))
+    nav, _ = navegador_com(janela)
+    nav.obter("https://www.loja.example/?busca=x", "Loja Teste")
+    assert vistas == ["mostra", "esconde"] and janela.escondida
+
+
+def test_pagina_sem_verificacao_nunca_mostra_a_janela():
+    janela = JanelaFalsa([CARREGANDO, PRONTA])
+    janela.show = lambda: pytest.fail("mostrou a janela sem verificação")
+    nav, _ = navegador_com(janela)
+    nav.obter("https://www.loja.example/a")
+    nav.obter("https://www.loja.example/b")
+
+
 def test_segunda_pagina_reaproveita_a_janela_e_espera_a_pagina_nova():
     janela = JanelaFalsa([PRONTA])
     nav, _ = navegador_com(janela)
@@ -157,15 +176,15 @@ def test_registro_anota_so_quando_o_estado_muda():
     janela = JanelaFalsa([CARREGANDO, VERIFICANDO, VERIFICANDO, VERIFICANDO, PRONTA])
     nav, _ = navegador_com(janela, anotar=notas.append)
     nav.obter("https://www.loja.example/?busca=x", "Loja Teste")
-    assert sum("verificação do Cloudflare" in n for n in notas) == 1
-    assert "abrindo a janela do navegador" in notas and "lida em" in notas[-1]
+    assert sum("s: verificação do Cloudflare" in n for n in notas) == 1
+    assert any("lida em" in n for n in notas)
 
 
 def test_registro_conta_por_que_desistiu():
     notas = []
     nav, _ = navegador_com(JanelaFalsa([VERIFICANDO], html=DESAFIO), anotar=notas.append)
     nav.obter("https://www.loja.example/?busca=x", "Loja Teste")
-    assert "a verificação não terminou" in notas[-1]
+    assert any("a verificação não terminou" in n for n in notas)
 
 
 def test_registro_grava_no_arquivo_com_cabecalho(tmp_path):
