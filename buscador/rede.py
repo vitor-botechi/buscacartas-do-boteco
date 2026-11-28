@@ -107,6 +107,11 @@ def usar_navegador(navegador, sempre=False):
 _sempre = False
 
 
+def pelo_navegador(store):
+    """A loja está sendo lida pelo navegador do programa (pediu a verificação nesta sessão)?"""
+    return _navegador is not None and (_sempre or host_key(store["url"]) in _pelo_navegador)
+
+
 def ao_usar_navegador(funcao):
     """Nesta thread, chama funcao() quando um pedido for para o navegador do programa (None desliga):
     a página mostra "Verificando…" na comanda da loja enquanto isso."""

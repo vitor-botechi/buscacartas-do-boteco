@@ -37,6 +37,13 @@ _ESTADO_JS = """(function () {
 })()"""
 
 
+# pedidos que a página fez ao próprio site da loja até agora, fora a página em si
+_PEDIDOS_JS = """(function () {
+  try { return performance.getEntriesByType("resource").filter(function (e) {
+    return new URL(e.name).host === location.host; }).length; } catch (e) { return null; }
+})()"""
+
+
 class RespostaDoNavegador:
     """Parecida com a resposta do requests (text, status_code, url, headers), para o resto do código ler igual."""
 
@@ -265,8 +272,13 @@ class NavegadorDaLoja:
                     html = janela.evaluate_js("document.documentElement.outerHTML") or ""
                     if not is_challenge(html):
                         codigo = estado.get("status") or 200  # 0: o navegador não informou
+                        try:  # quantos pedidos a página fez ao próprio site (scripts, imagens...): pesa no limite da loja
+                            extras = janela.evaluate_js(_PEDIDOS_JS)
+                        except Exception:  # noqa: BLE001
+                            extras = None
                         self.anotar(f"[{loja}] lida em {self._agora() - inicio:.1f} s ({len(html)} caracteres"
-                                    + (f", HTTP {codigo})" if codigo != 200 else ")"))
+                                    + (f", HTTP {codigo}" if codigo != 200 else "")
+                                    + (f", +{extras} pedidos ao site" if isinstance(extras, int) else "") + ")")
                         return RespostaDoNavegador(html, janela.get_current_url() or url, codigo)
             limite = ESPERA_VERIFICAR if desafio_visto else ESPERA_CARREGAR
             if self._agora() - inicio > limite:
@@ -292,7 +304,7 @@ def _simulacao(url, loja, pede_clique):
             if pede_clique else f"<p>Verificando... <script>setTimeout(function () {{ {ir} }}, 3000);</script></p>")
     return (f"<!doctype html><html><head><meta charset='utf-8'><title>Just a moment...</title>"
             f"<script>window._cf_chl_opt = {{ simulacao: true }};</script></head>"
-            f"<body style='font-family:Segoe UI,sans-serif;padding:40px'>"
+            f"<body style='font-family:Segoe UI,sans-serif;padding:40px;background:#fff;color:#222;color-scheme:light'>"
             f"<p style='background:#fff3cd;padding:8px 12px;border-radius:4px'>Simulação (modo de teste do BuscaCartas): "
             f"não é o Cloudflare de verdade.</p><h2>{h.escape(loja or 'Loja')}</h2>"
             f"<p>Verificando se você é humano. Isso pode levar alguns segundos.</p>{acao}</body></html>")

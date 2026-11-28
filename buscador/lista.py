@@ -14,7 +14,9 @@ import re
 import threading
 import time
 
+from buscador import rede
 from buscador.config import (
+    LISTA_FATOR_NAVEGADOR,
     LISTA_ITENS_POR_CARTA,
     LISTA_PAUSA,
     LISTA_PAUSA_MAX,
@@ -243,6 +245,13 @@ def uma_carta(loja, carta, nomes, pausar):
     return res, False
 
 
+def _pausa(ritmo, loja):
+    """Pausa sorteada antes da próxima requisição; mais longa se a loja vai pelo navegador do programa."""
+    if rede.pelo_navegador(loja):
+        ritmo *= LISTA_FATOR_NAVEGADOR
+    return random.uniform(ritmo, ritmo * 1.5)
+
+
 def buscar_na_loja(loja, cartas, nomes, parar, postar, dormir=None, freio=None, indices=None):
     """Busca a lista inteira numa loja, carta por carta.
 
@@ -259,7 +268,7 @@ def buscar_na_loja(loja, cartas, nomes, parar, postar, dormir=None, freio=None, 
     def pausar():
         if primeira[0]:
             primeira[0] = False
-        elif not esperar(random.uniform(freio.ritmo, freio.ritmo * 1.5), parar, dormir):
+        elif not esperar(_pausa(freio.ritmo, loja), parar, dormir):
             return CANCELOU
         if parar.is_set():
             return CANCELOU

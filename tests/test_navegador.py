@@ -320,3 +320,11 @@ def test_modo_simular_mostra_verificacao_de_mentira_uma_vez_por_loja():
     janela.estados = [PRONTA]
     nav.obter("https://www.loja.example/b", "Loja")
     assert criadas == ["html"] and janela.abertas == ["https://www.loja.example/b"]
+
+
+def test_lista_vai_mais_devagar_na_loja_lida_pelo_navegador(com_navegador):
+    from buscador import lista
+    from buscador.config import LISTA_FATOR_NAVEGADOR
+    assert lista._pausa(3.0, LOJA) < 3.0 * 1.5 + 0.001  # ainda pelo pedido simples
+    rede.get(LOJA, "https://www.loja.example/1")  # pediu a verificação: passa a ir pelo navegador
+    assert lista._pausa(3.0, LOJA) >= 3.0 * LISTA_FATOR_NAVEGADOR

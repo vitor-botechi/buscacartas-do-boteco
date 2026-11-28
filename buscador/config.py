@@ -48,7 +48,12 @@ LISTA_PAUSA_MAX = 8.0       # ...até este máximo
 # loja bloqueou: espera e tenta sozinha de novo (as outras lojas seguem); depois da última, desiste.
 # Teste real (nov/2026): no mesmo segundo em que a Legacy deu 429, as outras 4 lojas respondiam normalmente.
 # Teste real (nov/2026, 12 cartas, 4 lojas): com 8 s a loja voltou na 1ª tentativa 2 de 7 vezes; com 9 s, 9 de 11.
-LISTA_RETOMAR = (9, 14, 36, 72, 144)  # 2ª espera menor (pedido do dono): é a única que aparece com frequência
+LISTA_RETOMAR = (9, 14, 36, 72, 144)
+# Loja lida pelo navegador do programa (pediu a verificação do Cloudflare): cada página faz ~2 pedidos ao
+# site (a página e um script dela), contra 1 do pedido simples. Teste real (28/11/2026, 12 cartas, 4 lojas,
+# tudo pelo navegador no ritmo normal da lista): 3 lojas deram 429 "Access denied" quase juntas e uma pediu
+# a verificação de novo. Pausa multiplicada, para o site receber o mesmo número de pedidos por segundo.
+LISTA_FATOR_NAVEGADOR = 2  # 2ª espera menor (pedido do dono): é a única que aparece com frequência
 
 HEADERS = {
     "User-Agent": (
