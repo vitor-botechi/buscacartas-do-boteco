@@ -18,7 +18,7 @@ import time
 import webbrowser
 from concurrent.futures import ThreadPoolExecutor
 
-from buscador import __version__, atualizacao, lista, rede
+from buscador import __version__, atualizacao, lista, nomes, rede
 from buscador.armazenamento import (
     default_name,
     host_key,
@@ -236,6 +236,14 @@ class Ponte:
 
     def limpar_nome(self, texto):
         return primeira_linha_limpa(texto)
+
+    def sugestoes(self, texto):
+        """Autocompletar do campo da carta: [{"en", "pt", "img"}] (base de nomes, sem consulta)."""
+        return nomes.BASE.sugerir(texto if isinstance(texto, str) else "")
+
+    def parecidos(self, texto):
+        """"Você quis dizer": nomes parecidos quando o texto não está em nenhum nome de carta."""
+        return nomes.BASE.parecidos(texto if isinstance(texto, str) else "")
 
     def abrir(self, urls):
         for u in urls if isinstance(urls, list) else [urls]:

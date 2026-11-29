@@ -54,6 +54,7 @@ function novaTela() {
     autoAtivo: 0, autoTotal: 0, autoFeito: 0, carregando: {}, aviso: "", liberaEm: 0, bloqueio: "",
     abertos: {}, fechadas: {}, expandidas: {}, recolhido: false, detalhes: {},
     lista: null,  // busca de uma lista inteira (lista.js)
+    parecidos: [],  // "Você quis dizer" (sugestoes.js)
   };
 }
 
@@ -243,7 +244,7 @@ window.addEventListener("blur", () => {
 });
 
 $("buscar").onclick = () => buscar();
-$("carta").addEventListener("keydown", (e) => { if (e.key === "Enter") buscar(); });
+$("carta").addEventListener("keydown", (e) => { if (e.key === "Enter" && !sugestaoEnter()) buscar(); });
 $("navegador").onclick = () => {
   const carta = $("carta").value.trim();
   if (!carta) { avisar("Digite o nome da carta."); return; }
@@ -281,6 +282,7 @@ function guardarNoHistorico(novaCarta) {
 async function buscar(semHistorico = false) {
   const carta = $("carta").value;
   if (!semHistorico) guardarNoHistorico(carta.trim());
+  fecharSugestoes();
   const r = await api().buscar(carta, $("exato").checked, $("auto").value);
   if (r.erro === "sem_bibliotecas") {
     if (await perguntar("Faltam bibliotecas",
@@ -301,6 +303,7 @@ async function buscar(semHistorico = false) {
     tela.res[l.url] = { loja: { nome: l.nome, url: l.url, cor: l.cor, cor2: l.cor2, logo: l.logo, padrao: l.padrao }, url_busca: l.url_busca, status: "buscando", msg: "", itens: [] };
   }
   $("carta").value = r.carta;
+  procurarParecidos(r.sid, r.carta);
   textoRecolher(false);
   atualizarNavegacao();
   desenhar();
@@ -593,7 +596,8 @@ function leque() {
 }
 
 function desenhar() {
-  if (tutorialAtivo) return;  // a tela de verdade volta a ser desenhada ao fechar o tutorial
+  if (tutorialAtivo) return;
+  mostrarParecidos();  // a tela de verdade volta a ser desenhada ao fechar o tutorial
   const area = $("resultados");
   const rolagem = area.scrollTop;
   if (tela.lista) {

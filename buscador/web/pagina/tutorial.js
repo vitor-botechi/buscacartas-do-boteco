@@ -46,7 +46,7 @@ const PASSOS = [
   { titulo: "Bem-vindo ao boteco!", texto: "Em um minutinho eu te mostro como achar suas cartas nas lojas." },
   { alvo: () => [$("lojas"), document.querySelector(".todas"), $("adicionar")], lado: "direita",
     titulo: "Escolha as lojas", texto: "Ligue as lojas onde quer procurar. Arraste ⠿ para mudar a ordem, ou adicione outra em “+ Adicionar loja”." },
-  { alvo: no(".busca"), titulo: "Digite a carta", texto: "Em português ou inglês. Depois é só apertar Enter ou clicar em Buscar." },
+  { alvo: no(".busca"), titulo: "Digite a carta", texto: "Em português ou inglês. Enquanto você digita, aparecem sugestões: escolha com as setas e Enter, ou com o mouse. Ou aperte Enter e busque o que digitou." },
   { alvo: () => $("colar"), titulo: "Copiou o nome?", texto: "Volte para cá e aperte Enter duas vezes: o 1º cola, o 2º busca." },
   { alvo: () => $("lista"), titulo: "Tem uma lista?",
     texto: "Cole um deck inteiro: eu procuro carta por carta e monto o carrinho mais barato. Clique no preço para já ir comprando." },
@@ -76,6 +76,8 @@ function abrirTutorial() {
   fecharConvite();
   if (tutorialAtivo) return;
   esconderArte();
+  fecharSugestoes();
+  $("quis-dizer").hidden = true;  // volta ao fechar (desenhar)
   tutorialAtivo = true;
   rolagemAntes = $("resultados").scrollTop;
   desenharExemplo();

@@ -4,7 +4,7 @@ import os
 import sys
 
 from buscador import __version__
-from buscador import rede
+from buscador import nomes, rede
 from buscador.web.navegador import Navegador
 from buscador.web.ponte import Ponte
 
@@ -75,6 +75,8 @@ def main():
     navegador = Navegador(simular=modo == "simular")
     rede.usar_navegador(navegador, sempre=modo in ("sempre", "simular"))
     janela.events.closed += navegador.fechar
+    # base de nomes para o autocompletar: carrega e procura cartas novas (1x por semana) sem segurar a janela
+    nomes.atualizar_em_segundo_plano()
     webview.start()
 
 

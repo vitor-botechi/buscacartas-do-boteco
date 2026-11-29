@@ -9,6 +9,8 @@ lojas.json
 config.json
 scryfall.json
 scryfall.json.tmp
+nomes.json
+nomes.json.tmp
 debug/
 
 # Páginas salvas do navegador para análise (podem conter dados da conta)

@@ -23,6 +23,18 @@ def is_art_card(name):
     """Art Card (carta de arte, sem efeito no jogo): 'Thalia, Guardiã de Thraben (Art Card)'."""
     return bool(re.search(r"\bart (card|series)\b", norm(name)))
 
+def suffixes(name):
+    """O que strip_suffix tira, de fora para dentro: 'Sorte Inesperada (Unexpected Windfall)' ->
+    ['Unexpected Windfall']."""
+    found = []
+    while True:
+        m = re.search(r"\s*\(([^)]*)\)\s*$", name)
+        if not m:
+            return found
+        found.append(m.group(1).strip())
+        name = name[: m.start()]
+
+
 def strip_suffix(name):
     """'Sol Ring (Human)' -> 'Sol Ring'; 'Ilha (#266)' -> 'Ilha'."""
     prev = None
