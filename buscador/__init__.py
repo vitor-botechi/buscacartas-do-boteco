@@ -1,3 +1,3 @@
 """BuscaCartas do Boteco: busca cartas de Magic nas lojas."""
 
-__version__ = "2.6.0"
+__version__ = "2.7.0"
