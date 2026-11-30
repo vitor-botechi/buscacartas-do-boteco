@@ -16,7 +16,7 @@ import sys
 import threading
 import time
 
-from buscador.texto import norm
+from buscador.texto import norm, strip_suffix
 
 ARQUIVO_BASE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "dados", "nomes.jsonl")
 
@@ -79,6 +79,7 @@ class Base:
         self.cartas = None
         self._linhas = []
         self._conhecidos = frozenset()
+        self._em_ingles = {}
         if cartas is not None:  # base pronta (testes)
             self.cartas = {en: [id_, list(pts)] for en, id_, pts in cartas}
             self._indexar()
@@ -120,20 +121,43 @@ class Base:
             self._indexar()
 
     def _indexar(self):
-        linhas, conhecidos = [], set()
+        linhas, conhecidos, em_ingles = [], set(), {}
         for en, (_, pts) in self.cartas.items():
             for nome, pt in [(en, None)] + [(p, p) for p in pts]:
                 n = norm(nome)
                 linhas.append((" " + _palavras(n), n, en, pt))
                 conhecidos.add(n)
-                conhecidos.update(parte.strip() for parte in n.split("//") if parte.strip())
+                faces = [parte.strip() for parte in n.split("//") if parte.strip()]
+                conhecidos.update(faces)
+                if pt:  # nome em português (e cada face dele) -> nomes em inglês
+                    for chave in {n, *faces[:1]}:
+                        em_ingles.setdefault(chave, set()).add(en)
         self._linhas, self._conhecidos = linhas, frozenset(conhecidos)
+        self._em_ingles = em_ingles
 
     # ---- procurar --------------------------------------------------------------------------------
     def eh_carta(self, texto):
         """O texto é o nome de uma carta (inglês ou português, ou uma face)?"""
         self.carregar()
         return norm(texto or "") in self._conhecidos
+
+    def nome_em_ingles(self, nome_item, preferidos=()):
+        """Nome em inglês para mostrar ao lado do nome que a loja escreveu em português:
+        'Anel Solar (Human)' -> 'Sol Ring'. "" se o nome já está em inglês, já traz o inglês
+        ('Sorte Inesperada (Unexpected Windfall)', 'Anel Solar / Sol Ring') ou não está na base.
+
+        Cartas diferentes podem ter o mesmo nome em português (Windfall e Unexpected Windfall são
+        "Sorte Inesperada"): fica a que está em preferidos (nomes normalizados da carta buscada); se
+        nenhuma estiver, vão todas: 'Unexpected Windfall ou Windfall'.
+        """
+        self.carregar()
+        inteiro = norm(nome_item or "")
+        base = strip_suffix(nome_item or "").split(" / ")[0]
+        achados = self._em_ingles.get(norm(base))
+        if not achados or any(norm(en) in inteiro for en in achados):
+            return ""
+        escolhidos = [en for en in achados if norm(en) in preferidos] or sorted(achados)
+        return " ou ".join(escolhidos)
 
     def sugerir(self, texto, n=8):
         """Cartas cujo nome tem o texto, para o autocompletar: [{"en", "pt", "img"}].

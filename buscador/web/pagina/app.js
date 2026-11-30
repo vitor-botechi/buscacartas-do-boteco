@@ -506,7 +506,9 @@ ${esc(o.obs)}">Contém obs.</span>`);
 // nome do item; com o mouse em cima, a arte da carta (da edição mais barata, se as ofertas já foram lidas)
 function nomeItem(it) {
   const img = (it.ofertas || []).map((o) => o.imagem).find(Boolean) || "";
-  return `<span class="item-nome nome-arte" data-arte="${esc(it.nome)}" data-imagem="${esc(img)}">${esc(it.nome)}</span>`;
+  // a loja escreve o nome em português; o inglês vem ao lado (quem conhece a carta só por um dos nomes)
+  const en = it.en ? `<span class="item-en" title="Nome em inglês">${esc(it.en)}</span>` : "";
+  return `<span class="item-nome nome-arte" data-arte="${esc(it.nome)}" data-imagem="${esc(img)}">${esc(it.nome)}</span>${en}`;
 }
 
 function blocoItem(r, it) {

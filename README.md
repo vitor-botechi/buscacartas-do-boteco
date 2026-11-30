@@ -34,6 +34,7 @@ Dá para rever quando quiser.
 ## O que mais ele faz
 
 - **Sugestões enquanto você digita:** a partir da segunda letra, aparecem as cartas com aquele nome, em português e inglês, com a imagem. Escolha com as setas e Enter, ou com o mouse. Escreveu o nome errado? O programa pergunta **Você quis dizer…?** com o nome certo.
+- **Nome em inglês ao lado:** as lojas escrevem o nome em português; o programa mostra o nome em inglês ao lado (Tenente de Thalia *Thalia's Lieutenant*).
 - **Arte da carta:** pare o mouse no nome para ver a carta daquela edição.
 - **Buscar uma lista:** clique em **📝 Lista** e cole um deck inteiro (do Moxfield, do Arena ou escrito à mão: `4 Lightning Bolt`, `4x Counterspell`...). O programa procura carta por carta, com calma, e mostra **por carta** (o preço em cada loja, avisando quando a loja não tem a quantidade toda; um clique no preço abre a carta na loja, já durante a busca) e **por loja** (o que comprar em cada uma, com o total). O **🛒 Carrinho mais barato** escolhe de que loja comprar cada carta para gastar menos (dá para tirar uma loja com ✕ e, para lojas que você adicionou, contar o frete). Uma lista de 60 cartas leva alguns minutos.
 - **Ordenar as edições:** clique no título de uma coluna (Estado, Unid., Extras, Preço...) para ordenar; outro clique inverte, e o terceiro volta ao normal (do menor para o maior preço).

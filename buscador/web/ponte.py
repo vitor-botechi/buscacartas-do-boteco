@@ -334,7 +334,7 @@ class Ponte:
                     return
                 self._resultados[loja["url"]] = res
                 nomes = self._nomes
-            self._enviar("result", sid, serializar.resultado(res, nomes))
+            self._enviar("result", sid, serializar.resultado(res, nomes, carta))
             if limite > 0 and res.status == "found":
                 try:
                     auto_details(res, limite, ctl, exato, caixa_nomes, nomes_prontos, postar)
@@ -408,7 +408,7 @@ class Ponte:
                     return
                 if tipo == "lista":
                     i = dados["i"]
-                    dados = {"i": i, "res": serializar.resultado(dados["res"], nomes.de(i))}
+                    dados = {"i": i, "res": serializar.resultado(dados["res"], nomes.de(i), nomes_cartas[i])}
                 self._enviar(tipo, sid, {**dados, "loja": loja["url"]})
             return postar
 

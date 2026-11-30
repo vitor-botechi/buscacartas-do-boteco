@@ -167,6 +167,7 @@ main { flex: 1; min-width: 0; display: flex; flex-direction: column; padding: 18
 .item-cab { display: flex; align-items: center; gap: 10px; padding: 9px 16px 9px 38px; cursor: pointer; user-select: none; }
 .item-cab:hover { background: #fafbfc; }
 .item-nome { font-weight: 500; }
+.item-en { font-style: italic; font-size: 13px; color: var(--cinza); margin-left: -4px; }
 .info { margin-left: auto; color: var(--cinza); font-size: 13px; white-space: nowrap; }
 .info b { color: var(--texto); font-size: 14px; }
 .item-cab .abrir { margin-left: 6px; }

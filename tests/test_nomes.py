@@ -217,3 +217,36 @@ def test_atualizar_sem_cartas_novas(tmp_path):
 
 def test_parecidos_parte_do_nome_sugere_so_a_parte_corrigida():
     assert [x["en"] for x in base().parecidos("omnth")] == ["Omnath"]
+
+
+# ---- nome em inglês ao lado do nome da loja -------------------------------------------------------
+
+def test_nome_em_ingles_ao_lado_do_portugues():
+    b = base()
+    assert b.nome_em_ingles("Anel Solar") == "Sol Ring"
+    assert b.nome_em_ingles("Anel Solar (Human)") == "Sol Ring"
+    assert b.nome_em_ingles("Relâmpago (Art Card)") == "Lightning Bolt"
+    assert b.nome_em_ingles("Sondador de Segredos") == "Delver of Secrets // Insectile Aberration"  # uma face
+
+
+def test_nome_em_ingles_vazio_quando_ja_esta_escrito():
+    b = base()
+    assert b.nome_em_ingles("Sol Ring") == ""                                    # já em inglês
+    assert b.nome_em_ingles("Anel Solar / Sol Ring") == ""                       # a loja escreveu os dois
+    assert b.nome_em_ingles("Sorte Inesperada (Unexpected Windfall)") == ""      # idem, entre parênteses
+    assert b.nome_em_ingles("Carta Que Não Existe") == ""
+
+
+def test_nome_em_ingles_de_nome_repetido_em_portugues():
+    b = base()
+    assert b.nome_em_ingles("Sorte Inesperada", {"windfall"}) == "Windfall"     # a carta buscada
+    assert b.nome_em_ingles("Sorte Inesperada") == "Unexpected Windfall ou Windfall"
+
+
+def test_resultado_traz_o_nome_em_ingles():
+    from buscador.modelos import Item
+    from buscador.web import serializar
+
+    assert serializar.item(Item(name="Sorte Inesperada", price=None, url="u"), carta="Windfall")["en"] == "Windfall"
+    assert serializar.item(Item(name="Anel Solar", price=None, url="u"))["en"] == "Sol Ring"
+    assert serializar.item(Item(name="Sol Ring", price=None, url="u"))["en"] == ""
