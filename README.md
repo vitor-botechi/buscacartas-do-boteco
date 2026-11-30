@@ -47,6 +47,8 @@ Dá para rever quando quiser.
 - **Voltar e Avançar** entre as buscas, e **Recolher tudo** para ver só o resumo.
 - **Verificação de segurança:** dependendo da sua conexão, o site de uma loja pode pedir uma verificação (Cloudflare). Uma janela da loja aparece sozinha e quase sempre some em poucos segundos; se ela pedir, marque **Confirme que é humano**. Essa loja aparece com 🛡 e demora um pouco mais. Sem a confirmação, ela fica de fora da busca.
 
+![Sugestões enquanto digita: nome em português e em inglês, com a imagem da carta](docs/imagens/sugestoes.png)
+
 ![Arte da carta ao parar o mouse no nome da edição](docs/imagens/arte-da-carta.png)
 
 ![Busca de uma lista: o preço de cada carta em cada loja, com o total de cada loja](docs/imagens/lista.png)
