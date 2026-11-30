@@ -25,6 +25,7 @@ from buscador.lojas.ligamagic import is_challenge
 ESPERA_CARREGAR = 25   # segundos para a página da loja carregar (sem verificação pendente)
 ESPERA_VERIFICAR = 60  # segundos para a pessoa concluir a verificação, se o Cloudflare pedir um clique
 INTERVALO = 0.4        # de quanto em quanto tempo olha se a página terminou
+ESPERA_EM_BRANCO = 5   # segundos para a página em branco (antes de abrir de novo o mesmo endereço)
 REGISTRO_MAX = 256 * 1024  # o registro recomeça do zero quando passa deste tamanho
 
 # estado da página aberta: o marcador __bc some quando a página nova começa a carregar
@@ -155,6 +156,7 @@ class NavegadorDaLoja:
         self._esperando = []  # (prioridade, ordem) de quem espera a vez
         self._ordem = 0
         self._janela = None
+        self._endereco = None  # o último endereço aberto na janela
         self._fechado = False  # o programa está fechando: não abre mais janela
         self._visivel = False
         self._aguardando = False  # a verificação ficou esperando o clique: a janela continua à vista
@@ -175,25 +177,41 @@ class NavegadorDaLoja:
             except Exception:  # noqa: BLE001
                 pass
 
-    def _abrir(self, titulo, url, html=None):
+    def _abrir(self, titulo, url, html=None, loja=""):
         if self._janela is None:
             self.anotar("abrindo o navegador do programa (escondido até aparecer a verificação)")
             self._visivel = False
             self._janela = self._criar(titulo, url, html) if html else self._criar(titulo, url)
+            self._endereco = url
             try:
                 self._janela.events.closed += self._fechou
             except AttributeError:
                 pass
             return
+        if not html and url == self._endereco:
+            self._em_branco(loja)
         try:
             self._janela.evaluate_js("window.__bc = 1")
         except Exception:  # noqa: BLE001 (página ainda carregando: o marcador não é necessário)
             pass
         self._janela.set_title(titulo)
+        self._endereco = url
         if html:
             self._janela.load_html(html)
         else:
             self._janela.load_url(url)
+
+    def _em_branco(self, loja):
+        """O mesmo endereço de novo (a loja barrou e a lista tenta outra vez): o navegador ignora o pedido de
+        abrir o endereço que já está aberto, e a leitura ficaria esperando uma página que não vem (20 s sem
+        resposta e WebViewException a cada tentativa). Passa antes por uma página em branco, que não faz
+        pedido nenhum à loja."""
+        self.anotar(f"[{loja}] mesmo endereço da última página: passando antes por uma página em branco")
+        try:
+            self._janela.load_url("about:blank")
+            self._janela.events.loaded.wait(ESPERA_EM_BRANCO)
+        except Exception:  # noqa: BLE001 (sem a página em branco, tenta abrir assim mesmo)
+            pass
 
     def _mostrar(self, janela, sim, loja):
         """Mostra a janela enquanto a verificação está na tela; esconde quando ela sai."""
@@ -247,7 +265,7 @@ class NavegadorDaLoja:
                 pede = self._simular() if callable(self._simular) else len(self._simuladas) % 2 == 0
                 html = _simulacao(url, loja, pede_clique=pede)
                 self.anotar(f"[{loja}] modo de teste: verificação de mentira antes da página")
-        self._abrir(f"BuscaCartas: verificação de segurança do site {loja}" if loja else "BuscaCartas", url, html)
+        self._abrir(f"BuscaCartas: verificação de segurança do site {loja}" if loja else "BuscaCartas", url, html, loja)
         inicio = self._agora()
         self._aguardando = False
         desafio_visto = False
