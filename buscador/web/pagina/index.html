@@ -45,7 +45,9 @@
   <div class="busca">
     <label class="campo">
       <span class="lupa" aria-hidden="true">🔍</span>
-      <input id="carta" placeholder="Nome da carta (em português ou inglês)" spellcheck="false" autocomplete="off">
+      <input id="carta" placeholder="Nome da carta (em português ou inglês)" spellcheck="false" autocomplete="off"
+        role="combobox" aria-autocomplete="list" aria-controls="sugestoes" aria-expanded="false">
+      <ul class="sugestoes" id="sugestoes" role="listbox" hidden></ul>
     </label>
     <button class="btn dica dica-longa" id="colar" aria-label="Colar o nome da carta copiada"
       data-dica="Copiou o nome de uma carta em outro lugar?&#10;Volte para esta janela e aperte Enter duas vezes:&#10;  1º Enter: cola o nome no campo&#10;  2º Enter: busca nas lojas&#10;(Clicar aqui ou Ctrl+V também colam.)">📋 Colar nome</button>
@@ -53,6 +55,8 @@
     <button class="btn dica" id="lista" aria-label="Buscar uma lista de cartas" data-dica="Buscar uma lista inteira (um deck, por exemplo)">📝 Lista</button>
     <button class="btn dica" id="navegador" aria-label="Abrir esta busca nas lojas marcadas, no navegador" data-dica="Abrir esta busca nas lojas marcadas, no seu navegador">🌐</button>
   </div>
+
+  <div class="quis-dizer" id="quis-dizer" hidden></div>
 
   <div class="opcoes">
     <label class="caixa"><input type="checkbox" id="exato"> Apenas nome exato</label>
@@ -62,6 +66,11 @@
       Edições e preços automáticos até
       <input type="number" id="auto" min="0" max="10" step="1"> itens
     </label>
+    <span class="idioma-nome" role="group" aria-label="Nome das cartas em destaque"
+          title="Qual nome da carta aparece em destaque: o outro fica ao lado, menor">
+      Nome das cartas:
+      <button class="idioma-btn" data-idioma="pt" aria-pressed="true">Português</button><button class="idioma-btn" data-idioma="en" aria-pressed="false">Inglês</button>
+    </span>
     <button class="link direita" id="recolher">▲ Recolher tudo</button>
   </div>
 
@@ -144,6 +153,7 @@
   <feDisplacementMap in="SourceGraphic" in2="ruido" scale="2.4"/></filter></svg>
 
 <script src="app.js"></script>
+<script src="sugestoes.js"></script>
 <script src="lista.js"></script>
 <script src="tutorial.js"></script>
 </body>

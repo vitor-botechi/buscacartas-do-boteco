@@ -27,3 +27,17 @@ def scryfall_em_disco_de_teste(tmp_path, monkeypatch):
     disco = scryfall.MemoriaEmDisco(str(tmp_path / "scryfall.json"))
     monkeypatch.setattr(scryfall, "DISCO", disco)
     return disco
+
+
+@pytest.fixture(autouse=True)
+def base_de_nomes_de_teste(tmp_path, monkeypatch):
+    """Base de nomes pequena e fixa nos testes (nunca a de verdade nem o nomes.json da pasta)."""
+    from buscador import nomes
+
+    base = nomes.Base(caminho_local=str(tmp_path / "nomes.json"), cartas=[
+        ["Windfall", "aaaa0000-0000-0000-0000-000000000001", ["Sorte Inesperada"]],
+        ["Unexpected Windfall", "bbbb0000-0000-0000-0000-000000000002", ["Sorte Inesperada"]],
+        ["Sol Ring", "cccc0000-0000-0000-0000-000000000003", ["Anel Solar"]],
+    ])
+    monkeypatch.setattr(nomes, "BASE", base)
+    return base

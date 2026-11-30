@@ -1,7 +1,9 @@
 """Converte os resultados da busca em dicionários simples (JSON) para a página."""
 
+from buscador import nomes as base_de_nomes
 from buscador.lojas.ligamagic import liga_card_url
 from buscador.scryfall import matches_exact
+from buscador.texto import norm
 
 
 def oferta(o):
@@ -21,20 +23,23 @@ def ofertas(lista):
     return None if lista is None else [oferta(o) for o in lista]
 
 
-def item(it, nomes=None):
-    """nomes: nomes aceitos pelo "Apenas nome exato" (None = ainda não se sabe)."""
+def item(it, nomes=None, carta=""):
+    """nomes: nomes aceitos pelo "Apenas nome exato" (None = ainda não se sabe); carta: o que foi buscado
+    (com os nomes, escolhe o inglês quando duas cartas têm o mesmo nome em português)."""
+    preferidos = set(nomes or ()) | {norm(carta)}
     return {
         "nome": it.name, "url": it.url, "liga": liga_card_url(it.name),
+        "en": base_de_nomes.BASE.nome_em_ingles(it.name, preferidos),  # "" se a loja já escreveu em inglês
         "ofertas": ofertas(it.offers),
         "exato": None if nomes is None else matches_exact(it.name, nomes),
     }
 
 
-def resultado(res, nomes=None):
+def resultado(res, nomes=None, carta=""):
     return {
         "loja": {**aparencia(res.store), "nome": res.store["name"], "url": res.store["url"]},
         "url_busca": res.search_url, "status": res.status, "msg": res.msg,
-        "itens": [item(i, nomes) for i in res.items],
+        "itens": [item(i, nomes, carta) for i in res.items],
     }
 
 

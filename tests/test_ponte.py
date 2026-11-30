@@ -120,6 +120,13 @@ def test_frete_das_lojas_adicionadas(ponte):
     assert Ponte().iniciar()["frete"] == 20
 
 
+def test_nome_das_cartas_em_destaque(ponte):
+    assert ponte.iniciar()["idioma_nome"] == "pt"  # como as lojas escrevem
+    assert ponte.salvar_idioma_nome("en") == "en"
+    assert Ponte().iniciar()["idioma_nome"] == "en"
+    assert ponte.salvar_idioma_nome("outra coisa") == "pt"
+
+
 def test_tutorial_chama_atencao_so_ate_ser_visto(ponte):
     assert ponte.iniciar()["tutorial_visto"] is False
     ponte.salvar_auto_limite(3)  # outras preferências não apagam a marca, nem ela apaga as outras

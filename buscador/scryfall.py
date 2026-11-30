@@ -13,7 +13,7 @@ try:
 except ImportError:  # sem a biblioteca a busca interna fica desligada (ver rede.HAS_SCRAPING)
     requests = None
 
-from buscador.texto import norm, strip_suffix
+from buscador.texto import norm, strip_suffix, suffixes
 
 
 SCRY_HEADERS = {"User-Agent": "BuscaCartas/1.0", "Accept": "application/json;q=0.9,*/*;q=0.8"}
@@ -198,7 +198,14 @@ def add_names(names, text):
 def matches_exact(item_name, names):
     base = norm(strip_suffix(item_name))
     parts = [p.strip() for p in re.split(r"/+", base) if p.strip()]  # "Nome PT / Nome EN" ou "A // B"
-    return base in names or any(p in names for p in parts)
+    if not (base in names or any(p in names for p in parts)):
+        return False
+    # Entre parênteses costuma vir a edição ou o acabamento ("(#266)", "(Foil)"), mas também o nome de
+    # OUTRA carta com o mesmo nome em português: Windfall e Unexpected Windfall são as duas "Sorte
+    # Inesperada", e a loja escreve "Sorte Inesperada (Unexpected Windfall)". Nome de carta que não é
+    # um dos nomes aceitos: é outra carta.
+    from buscador.nomes import BASE
+    return not any(norm(s) not in names and BASE.eh_carta(s) for s in suffixes(item_name))
 
 
 def english_for_portuguese(card, cards):

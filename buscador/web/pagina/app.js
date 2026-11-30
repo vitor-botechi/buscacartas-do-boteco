@@ -43,7 +43,8 @@ let lojas = [];
 let historico = [];
 let avancar = [];
 let tela = novaTela();
-let tutorialAtivo = false;  // o tutorial (tutorial.js) está mostrando a busca de exemplo
+let tutorialAtivo = false;
+let idiomaNome = "pt";  // nome da carta em destaque: "pt" (como a loja escreve) ou "en" (botão "Nome das cartas")  // o tutorial (tutorial.js) está mostrando a busca de exemplo
 
 function novaTela() {
   return {
@@ -54,6 +55,7 @@ function novaTela() {
     autoAtivo: 0, autoTotal: 0, autoFeito: 0, carregando: {}, aviso: "", liberaEm: 0, bloqueio: "",
     abertos: {}, fechadas: {}, expandidas: {}, recolhido: false, detalhes: {},
     lista: null,  // busca de uma lista inteira (lista.js)
+    parecidos: [],  // "Você quis dizer" (sugestoes.js)
   };
 }
 
@@ -243,7 +245,7 @@ window.addEventListener("blur", () => {
 });
 
 $("buscar").onclick = () => buscar();
-$("carta").addEventListener("keydown", (e) => { if (e.key === "Enter") buscar(); });
+$("carta").addEventListener("keydown", (e) => { if (e.key === "Enter" && !sugestaoEnter()) buscar(); });
 $("navegador").onclick = () => {
   const carta = $("carta").value.trim();
   if (!carta) { avisar("Digite o nome da carta."); return; }
@@ -281,6 +283,7 @@ function guardarNoHistorico(novaCarta) {
 async function buscar(semHistorico = false) {
   const carta = $("carta").value;
   if (!semHistorico) guardarNoHistorico(carta.trim());
+  fecharSugestoes();
   const r = await api().buscar(carta, $("exato").checked, $("auto").value);
   if (r.erro === "sem_bibliotecas") {
     if (await perguntar("Faltam bibliotecas",
@@ -301,6 +304,7 @@ async function buscar(semHistorico = false) {
     tela.res[l.url] = { loja: { nome: l.nome, url: l.url, cor: l.cor, cor2: l.cor2, logo: l.logo, padrao: l.padrao }, url_busca: l.url_busca, status: "buscando", msg: "", itens: [] };
   }
   $("carta").value = r.carta;
+  procurarParecidos(r.sid, r.carta);
   textoRecolher(false);
   atualizarNavegacao();
   desenhar();
@@ -503,7 +507,16 @@ ${esc(o.obs)}">Contém obs.</span>`);
 // nome do item; com o mouse em cima, a arte da carta (da edição mais barata, se as ofertas já foram lidas)
 function nomeItem(it) {
   const img = (it.ofertas || []).map((o) => o.imagem).find(Boolean) || "";
-  return `<span class="item-nome nome-arte" data-arte="${esc(it.nome)}" data-imagem="${esc(img)}">${esc(it.nome)}</span>`;
+  // a loja escreve o nome em português; o outro nome vem ao lado, menor (quem conhece a carta só por um deles).
+  // Com "Inglês" em destaque, os detalhes entre parênteses da loja vão junto: "Sol Ring (Human)  Anel Solar"
+  let principal = it.nome, segundo = it.en || "";
+  if (idiomaNome === "en" && it.en) {
+    const detalhes = (it.nome.match(/(\s*\([^)]*\))+\s*$/) || [""])[0];
+    principal = it.en + detalhes;
+    segundo = it.nome.slice(0, it.nome.length - detalhes.length).trim();
+  }
+  const outro = segundo ? `<span class="item-en" title="${idiomaNome === "en" ? "Nome na loja" : "Nome em inglês"}">${esc(segundo)}</span>` : "";
+  return `<span class="item-nome nome-arte" data-arte="${esc(it.nome)}" data-imagem="${esc(img)}">${esc(principal)}</span>${outro}`;
 }
 
 function blocoItem(r, it) {
@@ -593,7 +606,8 @@ function leque() {
 }
 
 function desenhar() {
-  if (tutorialAtivo) return;  // a tela de verdade volta a ser desenhada ao fechar o tutorial
+  if (tutorialAtivo) return;
+  mostrarParecidos();  // a tela de verdade volta a ser desenhada ao fechar o tutorial
   const area = $("resultados");
   const rolagem = area.scrollTop;
   if (tela.lista) {
@@ -965,6 +979,7 @@ window.addEventListener("pywebviewready", async () => {
   $("versao").onclick = () => api().abrir(cfg.pagina_versoes);
   $("auto").max = cfg.auto_max;
   $("auto").value = cfg.auto_limite;
+  mostrarIdiomaNome(cfg.idioma_nome);
   desenharLojas();
   desenhar();
   if (!cfg.tem_bibliotecas) {
@@ -991,3 +1006,16 @@ function mostrarVersaoNova(nova) {
   $("vn-adiar").onclick = () => { aviso.hidden = true; api().adiar_versao(nova.versao); };
   aviso.hidden = false;
 }
+
+/* ---- "Nome das cartas": qual nome fica em destaque (resultados, sugestões e "Você quis dizer") ---- */
+function mostrarIdiomaNome(idioma) {
+  idiomaNome = idioma === "en" ? "en" : "pt";
+  document.querySelectorAll(".idioma-btn").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.idioma === idiomaNome)));
+}
+document.querySelectorAll(".idioma-btn").forEach((b) => b.addEventListener("click", async () => {
+  if (b.dataset.idioma === idiomaNome) return;
+  mostrarIdiomaNome(b.dataset.idioma);
+  desenhar();
+  if (typeof mostrarParecidos === "function") mostrarParecidos();
+  try { mostrarIdiomaNome(await api().salvar_idioma_nome(idiomaNome)); } catch { /* fica só nesta vez */ }
+}));
