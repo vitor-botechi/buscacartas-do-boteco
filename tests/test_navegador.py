@@ -15,6 +15,7 @@ LOJA = {"name": "Loja Teste", "url": "https://www.loja.example"}
 class Eventos:
     def __init__(self):
         self.closed = self
+        self.loaded = threading.Event()
 
     def __iadd__(self, funcao):
         self.ao_fechar = funcao
@@ -42,6 +43,7 @@ class JanelaFalsa:
 
     def load_url(self, url):
         self.abertas.append(url)
+        self.events.loaded.set()  # carrega na hora
 
     def set_title(self, titulo):
         pass
@@ -113,6 +115,29 @@ def test_segunda_pagina_reaproveita_a_janela_e_espera_a_pagina_nova():
     janela.estados = [{"velha": True, "pronta": True, "desafio": False}, PRONTA]  # ainda a página anterior
     r = nav.obter("https://www.loja.example/b")
     assert janela.abertas == ["https://www.loja.example/b"] and r.url == "https://www.loja.example/b"
+
+
+def test_mesmo_endereco_de_novo_passa_antes_por_uma_pagina_em_branco():
+    # a loja barrou (429) e a lista tenta a mesma carta: o navegador ignoraria o mesmo endereço e a leitura
+    # ficaria 20 s sem resposta a cada tentativa (WebViewException), para sempre
+    janela = JanelaFalsa([PRONTA])
+    anotado = []
+    nav, _ = navegador_com(janela, anotado.append)
+    nav.obter("https://www.loja.example/a")
+    janela.estados = [{**PRONTA, "status": 429}]
+    nav.obter("https://www.loja.example/b")
+    janela.estados = [PRONTA]
+    nav.obter("https://www.loja.example/b")
+    assert janela.abertas == ["https://www.loja.example/b", "about:blank", "https://www.loja.example/b"]
+    assert any("página em branco" in a for a in anotado)
+
+
+def test_mesmo_endereco_da_primeira_pagina_tambem():
+    janela = JanelaFalsa([PRONTA])
+    nav, _ = navegador_com(janela)
+    nav.obter("https://www.loja.example/a")  # a janela nasce já com este endereço
+    nav.obter("https://www.loja.example/a")
+    assert janela.abertas == ["about:blank", "https://www.loja.example/a"]
 
 
 def test_verificacao_que_nao_termina_vira_bloqueio():
