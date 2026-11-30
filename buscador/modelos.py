@@ -21,6 +21,7 @@ class StoreResult:
     status: str  # found | soldout | none | blocked | unknown | error
     items: list = field(default_factory=list)
     msg: str = ""
+    http: int = 0  # código HTTP de quando a loja barrou (para o registro da lista)
 
 
 @dataclass
