@@ -14,19 +14,16 @@ as lojas são lidas em paralelo, como pelo pedido simples, e cada uma passa pela
 ritmo não muda: uma página por vez em cada loja, no ritmo de quem pediu (busca, preços ou lista).
 Cada passo fica anotado em debug/navegador.txt (`Registro`), para diagnosticar quando não der certo.
 """
-import os
-import platform
 import threading
 import time
 
-from buscador.config import app_dir
 from buscador.lojas.ligamagic import is_challenge
+from buscador.registro import Registro
 
 ESPERA_CARREGAR = 25   # segundos para a página da loja carregar (sem verificação pendente)
 ESPERA_VERIFICAR = 60  # segundos para a pessoa concluir a verificação, se o Cloudflare pedir um clique
 INTERVALO = 0.4        # de quanto em quanto tempo olha se a página terminou
 ESPERA_EM_BRANCO = 5   # segundos para a página em branco (antes de abrir de novo o mesmo endereço)
-REGISTRO_MAX = 256 * 1024  # o registro recomeça do zero quando passa deste tamanho
 
 # estado da página aberta: o marcador __bc some quando a página nova começa a carregar
 _ESTADO_JS = """(function () {
@@ -52,32 +49,6 @@ class RespostaDoNavegador:
         self.text, self.url, self.status_code, self.headers = text, url, status_code, {}
 
 
-class Registro:
-    """Anota cada passo da janela em debug/navegador.txt, para quem não consegue ler uma loja mandar o
-    arquivo. Só endereços das lojas, títulos das páginas e tempos: nada da pessoa."""
-
-    def __init__(self, caminho=None):
-        self._caminho = caminho or os.path.join(app_dir(), "debug", "navegador.txt")
-        self._lock = threading.Lock()
-        self._comecou = False
-
-    def __call__(self, texto):
-        with self._lock:
-            try:
-                if not self._comecou:
-                    self._comecou = True
-                    os.makedirs(os.path.dirname(self._caminho), exist_ok=True)
-                    grande = os.path.exists(self._caminho) and os.path.getsize(self._caminho) > REGISTRO_MAX
-                    from buscador import __version__
-                    with open(self._caminho, "w" if grande else "a", encoding="utf-8") as f:
-                        f.write(f"\n=== BuscaCartas {__version__} | {time.strftime('%d/%m/%Y %H:%M:%S')} | "
-                                f"{platform.platform()} ===\n")
-                with open(self._caminho, "a", encoding="utf-8") as f:
-                    f.write(f"{time.strftime('%H:%M:%S')} {texto}\n")
-            except OSError:
-                pass
-
-
 def _resumo(estado, erro=""):
     """Uma linha com o que a janela está mostrando, para o registro."""
     if not estado:
@@ -98,7 +69,7 @@ class Navegador:
     na primeira página dela. Lojas diferentes são lidas em paralelo; a mesma loja, uma página por vez."""
 
     def __init__(self, criar=None, agora=time.monotonic, dormir=time.sleep, anotar=None, simular=False):
-        self.anotar = anotar or Registro()
+        self.anotar = anotar or Registro("navegador.txt")
         self._criar, self._agora, self._dormir = criar, agora, dormir
         self._simular, self._simulacoes = simular, 0
         self._lojas = {}
@@ -149,7 +120,7 @@ class NavegadorDaLoja:
     def __init__(self, criar=None, agora=time.monotonic, dormir=time.sleep, anotar=None, simular=False):
         self._criar = criar or _criar_janela
         self._simular, self._simuladas = simular, set()  # modo de teste: verificação de mentira (_simulacao)
-        self.anotar = anotar or Registro()
+        self.anotar = anotar or Registro("navegador.txt")
         self._agora, self._dormir = agora, dormir
         self._lock = threading.Lock()
         self._fila = threading.Condition()

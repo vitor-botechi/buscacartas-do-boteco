@@ -104,7 +104,7 @@ def test_limite_de_pedidos_nao_e_verificacao(lojas_falsas):
     respostas, _ = lojas_falsas
     respostas["busca="] = RespostaFalsa("<html><body>Too many requests</body></html>", status_code=429)
     res = rede.search_store(LOJA, "Sol Ring")
-    assert (res.status, res.msg) == ("blocked", "")
+    assert (res.status, res.msg, res.http) == ("blocked", "", 429)
 
 
 def test_erro_inesperado_nao_trava_a_busca(lojas_falsas, monkeypatch):
@@ -147,7 +147,8 @@ def test_pagina_do_produto_bloqueada_nao_entra_no_cache(lojas_falsas):
     respostas, pedidos = lojas_falsas
     url = "https://www.overrun.com.br/?view=ecom/item&refid=xyz"
     respostas["refid=xyz"] = RespostaFalsa("", status_code=429)
-    assert rede.fetch_product(LOJA, url)["status"] == "blocked"
+    primeira = rede.fetch_product(LOJA, url)
+    assert (primeira["status"], primeira["http"]) == ("blocked", 429)
     rede.fetch_product(LOJA, url)
     assert len(pedidos) == 2
 

@@ -19,6 +19,15 @@ def pagina():
 
 
 @pytest.fixture(autouse=True)
+def registros_de_teste(tmp_path, monkeypatch):
+    """Os registros de diagnóstico (debug/lista.txt, debug/navegador.txt) vão para a pasta temporária
+    de cada teste, nunca para a pasta debug/ do projeto."""
+    from buscador import registro
+
+    monkeypatch.setattr(registro, "app_dir", lambda: str(tmp_path))
+
+
+@pytest.fixture(autouse=True)
 def scryfall_em_disco_de_teste(tmp_path, monkeypatch):
     """As respostas guardadas do Scryfall vão para um arquivo temporário de cada teste, nunca para o
     scryfall.json de verdade."""

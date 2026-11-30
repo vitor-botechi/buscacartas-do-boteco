@@ -41,6 +41,7 @@ from buscador.config import (
 )
 from buscador.lojas.ligamagic import build_search_url, liga_card_url
 from buscador.rede import HAS_SCRAPING, fetch_product, fetch_store_look, safe_search
+from buscador.registro import Registro
 from buscador.scryfall import card_art, forget_art, matches_exact, resolve_names
 from buscador.texto import clean_card_name, norm
 from buscador.web import serializar
@@ -96,6 +97,7 @@ class Ponte:
         self._sid_busca = 0  # busca a que _resultados pertence
         self._bloqueio_em = None  # quando uma loja limitou as requisições nesta busca (time.monotonic)
         self._comecar = None  # (sid, função) da lista preparada, à espera de comecar_lista
+        self._registro_lista = Registro("lista.txt")  # ritmo de cada loja na busca de lista (debug/lista.txt)
 
     # ---- envio para a página ---------------------------------------------------
     def _enviar(self, tipo, sid, dados):
@@ -436,7 +438,10 @@ class Ponte:
 
             rede.ao_usar_navegador(verificando)
             try:
-                lista.buscar_na_loja(loja, nomes_cartas, nomes, ctl.stop, postar, freio=lista.Freio(), indices=indices)
+                freio = lista.Freio()
+                medida = lista.Medida(loja, self._registro_lista, freio.agora)
+                lista.buscar_na_loja(loja, nomes_cartas, nomes, ctl.stop, postar, freio=freio, indices=indices,
+                                     medida=medida)
             except Exception as e:  # noqa: BLE001 - uma loja com erro não derruba as outras
                 postar("listadesiste", {"de": -1, "msg": f"{type(e).__name__}: {e}"[:120]})
             finally:
@@ -453,6 +458,11 @@ class Ponte:
                 precisa = None
             else:
                 precisa = {i for v in por_loja.values() for i in v}
+            quantas = ", ".join(f"{s['name']} {len(nomes_cartas) if por_loja[s['url']] is None else len(por_loja[s['url']])}"
+                                for s in lojas)
+            self._registro_lista(f"--- Lista de {len(nomes_cartas)} cartas; a buscar em cada loja: {quantas}. "
+                                 f"Pausa entre pedidos: {lista.faixa_pausa(lista.LISTA_PAUSA, None)} "
+                                 f"(o dobro pelo navegador), mais lenta a cada bloqueio")
             threading.Thread(target=nomes.trabalhar, args=(precisa,), daemon=True).start()
             for loja in lojas:
                 threading.Thread(target=loja_job, args=(loja, por_loja[loja["url"]]), daemon=True).start()

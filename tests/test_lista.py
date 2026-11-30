@@ -5,7 +5,7 @@ import threading
 import pytest
 
 from buscador import lista
-from buscador.lista import Freio, Nomes, buscar_na_loja, ler_linha, ler_lista
+from buscador.lista import Freio, Medida, Nomes, buscar_na_loja, ler_linha, ler_lista, situacao_busca, situacao_produto
 from buscador.modelos import Item, Offer, StoreResult
 
 LOJA = {"name": "Loja Teste", "url": "https://loja.example"}
@@ -104,8 +104,8 @@ class LojaFalsa:
         return {"status": status, "offers": [oferta(5.0, 2)] if status == "ok" else []}
 
 
-def rodar(cartas, retomar=(60, 120)):
-    """Uma loja, com relógio de mentira: dormir só avança o relógio."""
+def rodar(cartas, retomar=(60, 120), notas=None):
+    """Uma loja, com relógio de mentira: dormir só avança o relógio. notas: recebe o registro da lista."""
     parar = threading.Event()
     nomes = Nomes(cartas, lambda c: ({c.lower()}, True), parar)
     nomes.trabalhar()
@@ -116,7 +116,9 @@ def rodar(cartas, retomar=(60, 120)):
         relogio[0] += s
 
     freio = Freio(retomar, agora=lambda: relogio[0])
-    buscar_na_loja(LOJA, cartas, nomes, parar, lambda t, d: eventos.append((t, d)), dormir=dormir, freio=freio)
+    medida = Medida(LOJA, notas.append, freio.agora) if notas is not None else None
+    buscar_na_loja(LOJA, cartas, nomes, parar, lambda t, d: eventos.append((t, d)), dormir=dormir, freio=freio,
+                   medida=medida)
     return eventos, dormido
 
 
@@ -182,6 +184,50 @@ def test_cancelar_para_no_meio_da_espera(monkeypatch):
 
     buscar_na_loja(LOJA, ["A"], nomes, parar, lambda t, d: eventos.append(t), dormir=dormir)
     assert eventos == ["listapausa"]
+
+
+def test_registro_anota_cada_pedido_o_bloqueio_e_o_resumo(monkeypatch):
+    LojaFalsa(monkeypatch, buscas={"Sol Ring": ["blocked", "found"]})
+    notas = []
+    rodar(["Sol Ring"], retomar=(60, 120), notas=notas)
+    assert notas[0] == '[Loja Teste] 1º pedido: busca "Sol Ring": BARRADA (resposta em 0,0 s)'
+    assert notas[1].startswith("[Loja Teste] barrada depois de 1 pedido em 0,0 s: pausa de 1 min (1ª espera de 2); "
+                               "pausa entre pedidos agora 4,0 a 6,0 s")
+    assert notas[2] == "[Loja Teste] acabou a pausa: tentando de novo"
+    assert notas[3].startswith('[Loja Teste] 2º pedido, 1 min depois do anterior: busca "Sol Ring": achou 3, 1 com o nome exato')
+    assert notas[4].startswith('[Loja Teste] 3º pedido, ')
+    assert 'produto "Sol Ring": 1 oferta' in notas[4]
+    assert notas[5].startswith("[Loja Teste] terminou: 3 pedidos em 1 min ")
+    assert "1 bloqueio, pausa entre pedidos no fim 4,0 a 6,0 s" in notas[5]
+    assert len(notas) == 6
+
+
+def test_registro_conta_a_desistencia_e_a_pagina_guardada(monkeypatch):
+    LojaFalsa(monkeypatch, buscas={"A": ["found"], "B": ["blocked"]})
+    monkeypatch.setattr(lista.rede, "produto_guardado", lambda url: True)
+    notas = []
+    rodar(["A", "B", "C"], retomar=(60,), notas=notas)
+    assert notas[1] == '[Loja Teste] produto "A": 1 oferta (guardada, sem pedido)'
+    assert any("barrada de novo" in n and "desiste" in n for n in notas)
+    assert notas[-1].startswith("[Loja Teste] desistiu (2 de 3 cartas sem verificar): 3 pedidos em ")
+    assert "2 bloqueios" in notas[-1]
+
+
+def test_registro_diz_o_codigo_e_a_verificacao():
+    assert situacao_busca(StoreResult(LOJA, "b", "blocked", msg="verificacao", http=403)) == \
+        "BARRADA (HTTP 403, verificação do site)"
+    assert situacao_busca(StoreResult(LOJA, "b", "error", msg="Timeout")) == "erro (Timeout)"
+    assert situacao_produto({"status": "blocked", "offers": [], "http": 429}) == "BARRADA (HTTP 429)"
+    assert situacao_produto({"status": "empty", "offers": []}) == "sem estoque"
+
+
+def test_registro_da_lista_grava_na_pasta_debug(tmp_path):
+    from buscador.registro import Registro
+
+    reg = Registro("lista.txt")
+    reg("--- Lista de 2 cartas")
+    linhas = (tmp_path / "debug" / "lista.txt").read_text(encoding="utf-8").strip().splitlines()
+    assert linhas[0].startswith("=== BuscaCartas") and linhas[1].endswith("--- Lista de 2 cartas")
 
 
 def test_pausa_entre_requisicoes_da_mesma_loja(monkeypatch):

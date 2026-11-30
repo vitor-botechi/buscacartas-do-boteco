@@ -6,6 +6,7 @@ por vez, com pausa entre elas; as lojas andam ao mesmo tempo (são sites diferen
 em texto), no máximo LISTA_ITENS_POR_CARTA. Se uma loja der sinal de bloqueio, só ela para (Freio):
 espera (LISTA_RETOMAR), tenta sozinha de novo e passa a ir mais devagar; depois da última espera,
 desiste e as cartas que faltavam nela ficam como "não verificada". As outras lojas continuam.
+Cada pedido, bloqueio e pausa fica anotado em debug/lista.txt (Medida), para medir o ritmo com números.
 """
 
 import math
@@ -209,15 +210,130 @@ class Freio:
                 self.tentativa = 0
 
 
+# ---- registro da lista (debug/lista.txt) ---------------------------------------------------------
+
+def _s(segundos):
+    """3.25 -> "3,2 s"; 60 -> "1 min"; 75 -> "1 min 15 s"."""
+    if segundos >= 60:
+        minutos, resto = divmod(round(segundos), 60)
+        return f"{minutos} min {resto} s" if resto else f"{minutos} min"
+    return f"{segundos:.1f}".replace(".", ",") + " s"
+
+
+def _vezes(n, palavra):
+    return f"{n} {palavra}" + ("" if n == 1 else "s")
+
+
+def faixa_pausa(ritmo, loja):
+    """A pausa entre pedidos que a loja está usando: "3,0 a 4,5 s" (dobrada pelo navegador)."""
+    if loja and rede.pelo_navegador(loja):
+        ritmo *= LISTA_FATOR_NAVEGADOR
+    return f"{_s(ritmo)[:-2]} a {_s(ritmo * 1.5)}"
+
+
+def _barrada(msg, http):
+    partes = ([f"HTTP {http}"] if http else []) + (["verificação do site"] if msg == "verificacao" else [])
+    return "BARRADA" + (f" ({', '.join(partes)})" if partes else "")
+
+
+def situacao_produto(data):
+    status = data.get("status")
+    if status == "ok":
+        n = len(data.get("offers") or [])
+        return f"{n} {'oferta' if n == 1 else 'ofertas'}"
+    if status == "blocked":
+        return _barrada("", data.get("http", 0))
+    if status == "empty":
+        return "sem estoque"
+    return f"erro ({data.get('msg', '')})"
+
+
+def situacao_busca(res):
+    if res.status == "blocked":
+        return _barrada(res.msg, getattr(res, "http", 0))
+    if res.status == "error":
+        return f"erro ({res.msg})"
+    return {"none": "não tem", "soldout": "esgotada", "unknown": "não deu para ler"}.get(res.status, res.status)
+
+
+class Medida:
+    """Mede o ritmo de UMA loja na busca da lista e anota no registro (debug/lista.txt): cada pedido
+    (quanto tempo depois do anterior, quanto a loja levou para responder e o que voltou), cada bloqueio
+    (depois de quantos pedidos seguidos, a pausa e o ritmo novo) e um resumo no fim. Serve para decidir o
+    ritmo da lista com números; não muda nada no ritmo.
+    anotar: quem grava a linha (Registro); agora: relógio em segundos (trocado nos testes)."""
+
+    def __init__(self, loja, anotar=None, agora=None):
+        self.loja = loja
+        self.nome = loja.get("name") or loja.get("url", "")
+        self.anotar = anotar or (lambda texto: None)
+        self.agora = agora or time.monotonic
+        self.inicio = self.desde = self.agora()
+        self.pedidos = self.seguidos = self.bloqueios = 0
+        self._saiu = self._anterior = self._primeiro = None
+
+    def _linha(self, texto):
+        self.anotar(f"[{self.nome}] {texto}")
+
+    def saiu(self):
+        """Logo antes de um pedido (depois da pausa)."""
+        self._saiu = self.agora()
+
+    def pedido(self, texto, guardada=False):
+        """Depois da resposta. guardada: a página veio do cache, sem pedido à loja."""
+        if guardada:
+            self._linha(f"{texto} (guardada, sem pedido)")
+            return
+        agora = self.agora()
+        saiu = self._saiu if self._saiu is not None else agora
+        self.pedidos += 1
+        self.seguidos += 1
+        partes = [f"{self.pedidos}º pedido"]
+        if self._anterior is not None:
+            partes.append(f"{_s(saiu - self._anterior)} depois do anterior")
+        if rede.pelo_navegador(self.loja):
+            partes.append("pelo navegador")
+        if self._primeiro is None:
+            self._primeiro = saiu
+        self._anterior = saiu
+        self._linha(f"{', '.join(partes)}: {texto} (resposta em {_s(agora - saiu)})")
+
+    def bloqueio(self, freio):
+        """Depois de freio.bloqueou()."""
+        self.bloqueios += 1
+        antes = f"depois de {_vezes(self.seguidos, 'pedido')} em {_s(self.agora() - self.desde)}"
+        if freio.desistiu:
+            self._linha(f"barrada de novo {antes}, depois da última espera: desiste")
+        else:
+            self._linha(f"barrada {antes}: pausa de {_s(freio.falta())} ({freio.tentativa}ª espera de "
+                        f"{len(freio.retomar)}); pausa entre pedidos agora {faixa_pausa(freio.ritmo, self.loja)}")
+        self.seguidos = 0
+
+    def retoma(self):
+        self.desde = self.agora()
+        self._linha("acabou a pausa: tentando de novo")
+
+    def fim(self, como, freio):
+        partes = [f"{_vezes(self.pedidos, 'pedido')} em {_s(self.agora() - self.inicio)}"]
+        if self.pedidos > 1:
+            partes.append(f"média de {_s((self._anterior - self._primeiro) / (self.pedidos - 1))} entre pedidos")
+        partes.append(_vezes(self.bloqueios, "bloqueio"))
+        partes.append(f"pausa entre pedidos no fim {faixa_pausa(freio.ritmo, self.loja)}")
+        self._linha(f"{como}: {', '.join(partes)}")
+
+
 CANCELOU, FREIO = "cancelou", "freio"
 
 
-def uma_carta(loja, carta, nomes, pausar):
+def uma_carta(loja, carta, nomes, pausar, medida=None):
     """Busca UMA carta numa loja. Devolve (StoreResult com só os itens de nome exato, bloqueou?).
 
     pausar(): a pausa antes de cada requisição; devolve True para seguir, CANCELOU (a pessoa cancelou:
     devolve (None, False)) ou FREIO (a loja está em pausa: devolve (None, True), para esperar e repetir).
+    medida: anota cada pedido no registro da lista (Medida).
     """
+    medida = medida or Medida(loja)
+
     def seguir():
         r = pausar()
         return r is True, (None, r == FREIO)
@@ -226,11 +342,12 @@ def uma_carta(loja, carta, nomes, pausar):
     if not ok:
         return parar
     res = safe_search(loja, carta, 1)
-    if res.status == "blocked":
-        return res, True
     if res.status != "found":
-        return res, False
+        medida.pedido(f'busca "{carta}": {situacao_busca(res)}')
+        return res, res.status == "blocked"
+    total = len(res.items)
     res.items = [i for i in res.items if not is_art_card(i.name) and matches_exact(i.name, nomes)]
+    medida.pedido(f'busca "{carta}": achou {total}, {len(res.items)} com o nome exato')
     if not res.items:
         res.status = "none"
         return res, False
@@ -238,7 +355,9 @@ def uma_carta(loja, carta, nomes, pausar):
         ok, parar = seguir()
         if not ok:
             return parar
+        guardada = rede.produto_guardado(it.url)
         data = fetch_product(loja, it.url)
+        medida.pedido(f'produto "{it.name}": {situacao_produto(data)}', guardada=guardada)
         if data["status"] == "blocked":
             return res, True
         if data["status"] in ("ok", "empty"):
@@ -253,10 +372,10 @@ def _pausa(ritmo, loja):
     return random.uniform(ritmo, ritmo * 1.5)
 
 
-def buscar_na_loja(loja, cartas, nomes, parar, postar, dormir=None, freio=None, indices=None):
+def buscar_na_loja(loja, cartas, nomes, parar, postar, dormir=None, freio=None, indices=None, medida=None):
     """Busca a lista inteira numa loja, carta por carta.
 
-    freio: a pausa e o ritmo desta loja (Freio).
+    freio: a pausa e o ritmo desta loja (Freio). medida: o registro desta loja (Medida).
     indices: as cartas (posições em `cartas`) que esta loja ainda precisa buscar (None = todas). Ao
     editar a lista, as que já foram buscadas há pouco ficam de fora.
     postar(tipo, dados): "lista" (resultado de uma carta: {"i", "res"}), "listapausa" ({"segundos",
@@ -264,6 +383,7 @@ def buscar_na_loja(loja, cartas, nomes, parar, postar, dormir=None, freio=None, 
     "listafim".
     """
     freio = freio or Freio()
+    medida = medida or Medida(loja, agora=freio.agora)
     primeira = [True]
 
     def pausar():
@@ -273,34 +393,48 @@ def buscar_na_loja(loja, cartas, nomes, parar, postar, dormir=None, freio=None, 
             return CANCELOU
         if parar.is_set():
             return CANCELOU
-        return FREIO if freio.falta() > 0 else True
+        if freio.falta() > 0:
+            return FREIO
+        medida.saiu()
+        return True
 
     fila = list(range(len(cartas)) if indices is None else indices)
     k = 0
-    while k < len(fila):
-        i = fila[k]
-        if parar.is_set():
-            return
-        if freio.desistiu:
-            postar("listadesiste", {"de": i, "verificacao": freio.verificacao})
-            return
-        falta = freio.falta()
-        if falta > 0:
-            postar("listapausa", {"segundos": math.ceil(falta), "tentativa": freio.tentativa})
-            if not esperar(falta, parar, dormir):
+    como = "cancelada"
+    try:
+        while k < len(fila):
+            i = fila[k]
+            if parar.is_set():
                 return
-            postar("listaretoma", {})
-            primeira[0] = True  # depois da espera longa, a próxima requisição sai sem pausa curta
-            continue
-        res, bloqueou = uma_carta(loja, cartas[i], nomes.de(i), pausar)
-        if bloqueou:
-            if res is not None:
-                freio.verificacao = getattr(res, "msg", "") == "verificacao"
-                freio.bloqueou()
-            continue
-        if res is None:
-            return
-        freio.deu_certo()
-        postar("lista", {"i": i, "res": res})
-        k += 1
-    postar("listafim", {})
+            if freio.desistiu:
+                como = f"desistiu ({len(fila) - k} de {len(fila)} cartas sem verificar)"
+                postar("listadesiste", {"de": i, "verificacao": freio.verificacao})
+                return
+            falta = freio.falta()
+            if falta > 0:
+                postar("listapausa", {"segundos": math.ceil(falta), "tentativa": freio.tentativa})
+                if not esperar(falta, parar, dormir):
+                    return
+                postar("listaretoma", {})
+                medida.retoma()
+                primeira[0] = True  # depois da espera longa, a próxima requisição sai sem pausa curta
+                continue
+            res, bloqueou = uma_carta(loja, cartas[i], nomes.de(i), pausar, medida)
+            if bloqueou:
+                if res is not None:
+                    freio.verificacao = getattr(res, "msg", "") == "verificacao"
+                    freio.bloqueou()
+                    medida.bloqueio(freio)
+                continue
+            if res is None:
+                return
+            freio.deu_certo()
+            postar("lista", {"i": i, "res": res})
+            k += 1
+        como = "terminou"
+        postar("listafim", {})
+    except Exception:
+        como = "parou por um erro"
+        raise
+    finally:
+        medida.fim(como, freio)

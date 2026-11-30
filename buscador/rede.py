@@ -170,7 +170,7 @@ def search_store(store, card, max_pages=MAX_PAGES):
         if r.status_code in (403, 429, 503) or any(m in text for m in BLOCK_MARKERS):
             # "verificacao": desafio do Cloudflare para esta conexão (não passa com o tempo); "": limite de pedidos
             motivo = "verificacao" if is_challenge(r.text, getattr(r, "headers", None)) else ""
-            return StoreResult(store, url, "blocked", msg=motivo)
+            return StoreResult(store, url, "blocked", msg=motivo, http=r.status_code)
         # página de busca válida (tem o filtro de estoque) e sem produtos = não tem a carta
         if "txt_estoque" in r.text or any(p in text for p in NONE_PHRASES):
             return StoreResult(store, url, "none")
@@ -208,6 +208,12 @@ def fetch_product(store, url):
     return data
 
 
+def produto_guardado(url):
+    """True se fetch_product(url) agora viria do cache (sem requisição)."""
+    hit = PRODUCT_CACHE.get(url)
+    return bool(hit and time.time() - hit[0] < CACHE_TTL)
+
+
 def _fetch_product(store, url):
     if not HAS_SCRAPING:
         return {"status": "error", "msg": "Bibliotecas ausentes", "offers": []}
@@ -224,6 +230,6 @@ def _fetch_product(store, url):
     except OSError:
         pass
     if r.status_code in (403, 429, 503) or is_challenge(r.text, getattr(r, "headers", None)):
-        return {"status": "blocked", "offers": []}
+        return {"status": "blocked", "offers": [], "http": r.status_code}
     offers, status = parse_product_page(r.text)
     return {"status": status, "offers": offers}
