@@ -124,6 +124,7 @@ class Ponte:
             "lista_max": LISTA_MAX_CARTAS,
             "lista_seg_por_carta": lista.segundos_estimados(1),
             "frete": self._frete_salvo(),
+            "idioma_nome": self._idioma_nome_salvo(),
         }
 
     def marcar_tutorial_visto(self):
@@ -161,6 +162,18 @@ class Ponte:
             v = DEFAULT_AUTO_LIMIT
         data = load_settings()
         data["auto_limit"] = v
+        save_settings(data)
+        return v
+
+    @staticmethod
+    def _idioma_nome_salvo():
+        return "en" if load_settings().get("idioma_nome") == "en" else "pt"
+
+    def salvar_idioma_nome(self, idioma):
+        """Qual nome da carta aparece em destaque nos resultados e nas sugestões: "pt" ou "en"."""
+        v = "en" if idioma == "en" else "pt"
+        data = load_settings()
+        data["idioma_nome"] = v
         save_settings(data)
         return v
 

@@ -49,8 +49,9 @@ function desenharSugestoes(digitado) {
   const ul = listaSugestoes();
   if (!sug.itens.length) { fecharSugestoes(); return; }
   ul.innerHTML = sug.itens.map((s, i) => {
-    const principal = s.pt || s.en;
-    const segunda = s.pt && norm(s.pt) !== norm(s.en) ? `<span class="sug-en">${marcarTrecho(s.en, digitado)}</span>` : "";
+    // o nome em destaque segue o botão "Nome das cartas" (app.js); o outro vem embaixo, se for diferente
+    const [principal, outro] = idiomaNome === "en" ? [s.en, s.pt] : [s.pt || s.en, s.en];
+    const segunda = outro && norm(outro) !== norm(principal) ? `<span class="sug-en">${marcarTrecho(outro, digitado)}</span>` : "";
     const img = s.img ? `<img src="${esc(s.img)}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">` : "<span class=\"sug-sem-img\"></span>";
     return `<li role="option" data-i="${i}" class="${i === sug.ativo ? "ativo" : ""}" aria-selected="${i === sug.ativo}">
       ${img}<span class="sug-nomes"><span class="sug-pt">${marcarTrecho(principal, digitado)}</span>${segunda}</span></li>`;
@@ -143,8 +144,9 @@ function mostrarParecidos() {
   caixa.hidden = !p.length;
   if (!p.length) { caixa.innerHTML = ""; return; }
   const nomes = p.map((s, i) => {
-    const pt = s.pt && norm(s.pt) !== norm(s.en) ? ` <span class="sug-en">(${esc(s.pt)})</span>` : "";
-    return `<button class="link" data-parecido="${i}">${esc(s.en)}</button>${pt}`;
+    const [principal, outro] = idiomaNome === "pt" && s.pt ? [s.pt, s.en] : [s.en, s.pt];
+    const segundo = outro && norm(outro) !== norm(principal) ? ` <span class="sug-en">(${esc(outro)})</span>` : "";
+    return `<button class="link" data-parecido="${i}">${esc(principal)}</button>${segundo}`;
   });
   const lista = nomes.length > 1 ? nomes.slice(0, -1).join(", ") + " ou " + nomes[nomes.length - 1] : nomes[0];
   caixa.innerHTML = `Não achei uma carta chamada “${esc(tela.carta)}”. Você quis dizer ${lista}?`;
