@@ -66,6 +66,9 @@ function desenharPrevia() {
   $("lista-basicos").closest("label").hidden = !basicos.length;
   $("lista-ignoradas").textContent = ignoradas.length ? `${plural(ignoradas.length, "linha não entendida", "linhas não entendidas")} (marcadas com ?) fica de fora.` : "";
   $("lista-info").textContent = info;
+  $("lista-calma").textContent = cartas.length && nLojas && !erro
+    ? `🐢 Vai com calma: as lojas barram quem pede páginas rápido demais, então o programa busca uma carta a cada ${cfg.lista_pausa} em cada loja (todas ao mesmo tempo). As cartas vão aparecendo e você já pode ir comprando.`
+    : "";
   $("lista-erro").textContent = erro;
   $("lista-buscar").disabled = !cartas.length || Boolean(erro);
 }
@@ -149,6 +152,7 @@ function eventoLista(tipo, d) {
     e.pausaAte = 0;
   } else if (tipo === "listaverifica") {
     e.verificou = true;  // a loja pediu a verificação do site: lida pelo navegador do programa
+    e.verificouEm = Date.now();
   } else if (tipo === "listadesiste" || tipo === "listafim") {
     e.pausaAte = 0;
     if (tipo === "listafim") e.fim = true; else { e.desistiu = true; e.paradaVerificacao = Boolean(d.verificacao); }
@@ -319,7 +323,29 @@ function andamento(L) {
       <div class="la-linha"><span><span class="girando"></span>${titulo}</span>
       <span class="la-resta">${tempoTexto(resta).replace("cerca de", "faltam cerca de").replace("menos de 1 minuto", "falta menos de 1 minuto")}</span></div>
       <div class="la-barra"><div style="width:${pct}%"></div></div>
-      <div class="la-lojas">${chips}</div></div>`;
+      <div class="la-lojas">${chips}</div>${porQueDemora(L, agora, ativas)}</div>`;
+}
+
+// Por que a lista demora: sem isso, parece que o programa é lento ou travou. A linha muda com o que
+// está acontecendo: loja pausada (barrada), verificação do site na tela (no 1º minuto) ou o ritmo normal.
+function porQueDemora(L, agora, ativas) {
+  const nomes = (ls) => esc(juntarNomes(ls.map((l) => l.nome)));
+  const linhas = [];
+  const pausadas = ativas.filter((l) => L.estado[l.url].pausaAte > agora);
+  if (pausadas.length) {
+    const um = pausadas.length === 1;
+    const outras = pausadas.length < ativas.length ? "; as outras lojas continuam" : "";
+    linhas.push(`<div class="la-porque pausa">⏸ ${nomes(pausadas)} ${um ? "pediu" : "pediram"} um tempo: a proteção do site barra quem pede páginas rápido demais. ` +
+      `${um ? "Ela volta sozinha e segue" : "Elas voltam sozinhas e seguem"} mais devagar${outras}.</div>`);
+  }
+  const verificando = ativas.filter((l) => agora - (L.estado[l.url].verificouEm || 0) < 60000);
+  if (verificando.length) {
+    linhas.push(`<div class="la-porque">🛡 ${nomes(verificando)} ${verificando.length === 1 ? "pediu" : "pediram"} para confirmar que é uma pessoa: ` +
+      "a janela da verificação aparece por alguns segundos e some sozinha. Se ela pedir um clique, é só clicar.</div>");
+  }
+  if (linhas.length) return linhas.join("");
+  return `<div class="la-porque">🐢 Devagar de propósito: as lojas barram quem pede páginas rápido demais, então o programa vai com calma, ` +
+    `uma carta a cada ${cfg.lista_pausa} em cada loja (todas ao mesmo tempo).</div>`;
 }
 
 function celula(cc, melhor) {

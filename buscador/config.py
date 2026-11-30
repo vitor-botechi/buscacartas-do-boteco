@@ -41,19 +41,28 @@ STALE_AFTER = 30 * 60       # resultados guardados mais velhos que isto (30 min)
 LISTA_MAX_CARTAS = 100      # cartas diferentes por lista (um deck de Commander)
 # Teste real (nov/2026): a 1,2-1,8 s por requisição, a proteção do site (Cloudflare, 429 "Just a moment")
 # barrou a loja depois de ~6 requisições em ~10 s. Por isso a pausa é bem maior que a da busca de uma carta.
-LISTA_PAUSA = 3.0           # segundos entre requisições na MESMA loja (sorteado entre 1x e 1,5x)
+# Teste real com o registro (30/11/2026, 49 cartas, 4 lojas, debug/lista.txt): a 3 a 4,5 s (média 4,4 s),
+# três lojas deram 429 "Access denied" no 6º pedido (~23 s) e logo depois pediram a verificação do site;
+# pelo navegador, a 6 a 9 s (média 8,3 s), nenhum bloqueio em 27 pedidos por loja. Começa nesse ritmo.
+LISTA_PAUSA = 6.0           # segundos entre requisições na MESMA loja (sorteado entre 1x e 1,5x)
 LISTA_ITENS_POR_CARTA = 2   # páginas de produto lidas por carta em cada loja (só itens com o nome exato)
-LISTA_PAUSA_PASSO = 1.0     # cada bloqueio deixa a loja 1 s mais lenta na lista...
-LISTA_PAUSA_MAX = 8.0       # ...até este máximo
+# Páginas por carta em cada loja, para o tempo estimado: quando a busca acha um item só, a loja já devolve
+# a página do produto (teste de 30/11/2026: ~1,05 página por carta).
+LISTA_PAGINAS_POR_CARTA = 1.2
+LISTA_PAUSA_PASSO = 2.0     # cada bloqueio deixa a loja 2 s mais lenta na lista...
+LISTA_PAUSA_MAX = 12.0      # ...até este máximo
 # loja bloqueou: espera e tenta sozinha de novo (as outras lojas seguem); depois da última, desiste.
 # Teste real (nov/2026): no mesmo segundo em que a Legacy deu 429, as outras 4 lojas respondiam normalmente.
 # Teste real (nov/2026, 12 cartas, 4 lojas): com 8 s a loja voltou na 1ª tentativa 2 de 7 vezes; com 9 s, 9 de 11.
-LISTA_RETOMAR = (9, 14, 36, 72, 144)
+# Teste real (30/11/2026, 49 cartas): com 9 s, 0 de 3; o bloqueio durou ~25 s, e tentar antes da hora fez as
+# lojas pedirem a verificação do site em seguida. A 1ª espera passou para 25 s (a soma das esperas é a mesma).
+LISTA_RETOMAR = (25, 36, 72, 144)
 # Loja lida pelo navegador do programa (pediu a verificação do Cloudflare): cada página faz ~2 pedidos ao
 # site (a página e um script dela), contra 1 do pedido simples. Teste real (28/11/2026, 12 cartas, 4 lojas,
 # tudo pelo navegador no ritmo normal da lista): 3 lojas deram 429 "Access denied" quase juntas e uma pediu
-# a verificação de novo. Pausa multiplicada, para o site receber o mesmo número de pedidos por segundo.
-LISTA_FATOR_NAVEGADOR = 2  # 2ª espera menor (pedido do dono): é a única que aparece com frequência
+# a verificação de novo. Pausa era multiplicada por 2. Com LISTA_PAUSA = 6 (30/11/2026), o ritmo pelo
+# navegador já é o que funcionou no teste (6 a 9 s): não multiplica mais.
+LISTA_FATOR_NAVEGADOR = 1
 
 HEADERS = {
     "User-Agent": (

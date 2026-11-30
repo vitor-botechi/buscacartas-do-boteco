@@ -125,6 +125,7 @@ class Ponte:
             "tutorial_visto": bool(load_settings().get("tutorial_visto")),
             "lista_max": LISTA_MAX_CARTAS,
             "lista_seg_por_carta": lista.segundos_estimados(1),
+            "lista_pausa": f"{lista.LISTA_PAUSA:g} a {lista.LISTA_PAUSA * 1.5:g} s",
             "frete": self._frete_salvo(),
             "idioma_nome": self._idioma_nome_salvo(),
         }
@@ -461,8 +462,8 @@ class Ponte:
             quantas = ", ".join(f"{s['name']} {len(nomes_cartas) if por_loja[s['url']] is None else len(por_loja[s['url']])}"
                                 for s in lojas)
             self._registro_lista(f"--- Lista de {len(nomes_cartas)} cartas; a buscar em cada loja: {quantas}. "
-                                 f"Pausa entre pedidos: {lista.faixa_pausa(lista.LISTA_PAUSA, None)} "
-                                 f"(o dobro pelo navegador), mais lenta a cada bloqueio")
+                                 f"Pausa entre pedidos: {lista.faixa_pausa(lista.LISTA_PAUSA, None)}, "
+                                 f"mais lenta a cada bloqueio")
             threading.Thread(target=nomes.trabalhar, args=(precisa,), daemon=True).start()
             for loja in lojas:
                 threading.Thread(target=loja_job, args=(loja, por_loja[loja["url"]]), daemon=True).start()
