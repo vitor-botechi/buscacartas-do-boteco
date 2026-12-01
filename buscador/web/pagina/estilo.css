@@ -414,6 +414,11 @@ aside.lousa { display: flex; flex-direction: column; width: 246px; padding: 22px
 .lista-basicos input { width: auto; display: inline; margin: 0; }
 .lista-info { margin: 2px 0; font-size: 13px; color: var(--cinza); }
 .lista-info:empty { display: none; }
+.lista-calma { margin: 6px 0 2px; padding: 6px 10px; border-radius: 6px; font-size: 13px; line-height: 1.4;
+  background: var(--papel); border: 1px solid #e6dcc6; }
+.lista-calma:empty { display: none; }
+.la-porque { margin-top: 8px; font-size: 13px; line-height: 1.4; color: var(--cinza); }
+.la-porque.pausa { color: var(--ambar); }
 
 .lista-andamento { margin-bottom: 10px; padding: 10px 14px; border-radius: 8px; background: var(--papel); border: 1px solid #e6dcc6; }
 .la-linha { display: flex; justify-content: space-between; gap: 12px; font-size: 13.5px; }

@@ -192,13 +192,13 @@ def test_registro_anota_cada_pedido_o_bloqueio_e_o_resumo(monkeypatch):
     rodar(["Sol Ring"], retomar=(60, 120), notas=notas)
     assert notas[0] == '[Loja Teste] 1º pedido: busca "Sol Ring": BARRADA (resposta em 0,0 s)'
     assert notas[1].startswith("[Loja Teste] barrada depois de 1 pedido em 0,0 s: pausa de 1 min (1ª espera de 2); "
-                               "pausa entre pedidos agora 4,0 a 6,0 s")
+                               "pausa entre pedidos agora 8,0 a 12,0 s")
     assert notas[2] == "[Loja Teste] acabou a pausa: tentando de novo"
     assert notas[3].startswith('[Loja Teste] 2º pedido, 1 min depois do anterior: busca "Sol Ring": achou 3, 1 com o nome exato')
     assert notas[4].startswith('[Loja Teste] 3º pedido, ')
     assert 'produto "Sol Ring": 1 oferta' in notas[4]
     assert notas[5].startswith("[Loja Teste] terminou: 3 pedidos em 1 min ")
-    assert "1 bloqueio, pausa entre pedidos no fim 4,0 a 6,0 s" in notas[5]
+    assert "1 bloqueio, pausa entre pedidos no fim 8,0 a 12,0 s" in notas[5]
     assert len(notas) == 6
 
 
@@ -251,6 +251,7 @@ def test_scryfall_fora_do_ar_usa_o_nome_digitado():
 def test_so_a_loja_barrada_pausa(monkeypatch):
     """Duas lojas ao mesmo tempo, cada uma com o seu freio: a A é barrada uma vez e pausa; a B segue."""
     monkeypatch.setattr(lista, "LISTA_PAUSA", 0.05)
+    monkeypatch.setattr(lista, "LISTA_PAUSA_PASSO", 0.05)
     barrou = []
 
     def busca(loja, carta, paginas):

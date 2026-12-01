@@ -19,6 +19,7 @@ from buscador import rede
 from buscador.config import (
     LISTA_FATOR_NAVEGADOR,
     LISTA_ITENS_POR_CARTA,
+    LISTA_PAGINAS_POR_CARTA,
     LISTA_PAUSA,
     LISTA_PAUSA_MAX,
     LISTA_PAUSA_PASSO,
@@ -112,8 +113,9 @@ def ler_lista(texto):
 
 
 def segundos_estimados(n_cartas):
-    """Tempo aproximado da busca: as lojas andam juntas; em cada uma, ~2 páginas por carta."""
-    return round(n_cartas * 2 * LISTA_PAUSA * 1.25)
+    """Tempo aproximado da busca: as lojas andam juntas; em cada uma, LISTA_PAGINAS_POR_CARTA páginas por
+    carta, cada uma depois da pausa média (1,25 x LISTA_PAUSA)."""
+    return round(n_cartas * LISTA_PAGINAS_POR_CARTA * LISTA_PAUSA * 1.25)
 
 
 # ---- busca ---------------------------------------------------------------------------------------
@@ -225,7 +227,7 @@ def _vezes(n, palavra):
 
 
 def faixa_pausa(ritmo, loja):
-    """A pausa entre pedidos que a loja está usando: "3,0 a 4,5 s" (dobrada pelo navegador)."""
+    """A pausa entre pedidos que a loja está usando: "6,0 a 9,0 s" (vezes LISTA_FATOR_NAVEGADOR pelo navegador)."""
     if loja and rede.pelo_navegador(loja):
         ritmo *= LISTA_FATOR_NAVEGADOR
     return f"{_s(ritmo)[:-2]} a {_s(ritmo * 1.5)}"
