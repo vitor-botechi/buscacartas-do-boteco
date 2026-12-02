@@ -67,7 +67,7 @@ function desenharPrevia() {
   $("lista-ignoradas").textContent = ignoradas.length ? `${plural(ignoradas.length, "linha não entendida", "linhas não entendidas")} (marcadas com ?) fica de fora.` : "";
   $("lista-info").textContent = info;
   $("lista-calma").textContent = cartas.length && nLojas && !erro
-    ? `🐢 Vai com calma: as lojas barram quem pede páginas rápido demais, então o programa busca uma carta a cada ${cfg.lista_pausa} em cada loja (todas ao mesmo tempo). As cartas vão aparecendo e você já pode ir comprando.`
+    ? `🐢 A busca pode demorar um pouco: as lojas barram quem pede páginas rápido demais, então o programa vai devagar de propósito, uma carta a cada ${cfg.lista_pausa} em cada loja (todas ao mesmo tempo). As cartas vão aparecendo e você já pode ir visualizando.`
     : "";
   $("lista-erro").textContent = erro;
   $("lista-buscar").disabled = !cartas.length || Boolean(erro);
