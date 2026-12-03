@@ -62,6 +62,9 @@ LISTA_RETOMAR = (25, 36, 72, 144)
 # 02/12/2026: saía na hora, 1 s depois, e as lojas deram 429). Sem pedido há mais que isto, o ritmo volta ao
 # normal (segundos).
 LISTA_ESQUECER = 600
+# Se a lista anterior foi cancelada com um pedido no meio (teste de 03/12/2026: a verificação do site na
+# janela ainda corria e a lista nova pediu junto), a nova espera a resposta, até este tanto (segundos).
+LISTA_ESPERA_PEDIDO = 90
 # Loja lida pelo navegador do programa (pediu a verificação do Cloudflare): cada página faz ~2 pedidos ao
 # site (a página e um script dela), contra 1 do pedido simples. Teste real (28/11/2026, 12 cartas, 4 lojas,
 # tudo pelo navegador no ritmo normal da lista): 3 lojas deram 429 "Access denied" quase juntas e uma pediu

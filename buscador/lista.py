@@ -18,6 +18,7 @@ import time
 from buscador import rede
 from buscador.config import (
     LISTA_FATOR_NAVEGADOR,
+    LISTA_ESPERA_PEDIDO,
     LISTA_ESQUECER,
     LISTA_ITENS_POR_CARTA,
     LISTA_PAGINAS_POR_CARTA,
@@ -188,11 +189,18 @@ class Freio:
         self.desistiu = False
         self.verificacao = False  # o último bloqueio foi a verificação do site (ninguém confirmou)
         self.ritmo = LISTA_PAUSA  # pausa mínima entre requisições desta loja (sorteada até 1,5x)
-        self.ultimo = None  # quando saiu o último pedido a esta loja (também numa lista anterior)
+        self.ultimo = None  # quando saiu (ou voltou) o último pedido a esta loja, também numa lista anterior
+        self.pedindo = False  # um pedido a esta loja espera resposta (pode ser de uma lista cancelada)
 
     def saiu(self):
         """Logo antes de um pedido à loja."""
         self.ultimo = self.agora()
+        self.pedindo = True
+
+    def voltou(self):
+        """Quando a resposta do pedido chega: a pausa até o próximo conta daqui."""
+        self.ultimo = self.agora()
+        self.pedindo = False
 
     def nova_lista(self):
         """A mesma loja numa lista nova (a pessoa cancelou, editou ou buscou outra lista): continuam o último
@@ -409,12 +417,25 @@ def buscar_na_loja(loja, cartas, nomes, parar, postar, dormir=None, freio=None, 
     freio = freio or Freio()
     medida = medida or Medida(loja, agora=freio.agora, anterior=freio.ultimo)
     primeira = [True]
+    pedindo = [False]  # esta busca tem um pedido à loja esperando resposta
+
+    def voltou():
+        if pedindo[0]:
+            pedindo[0] = False
+            freio.voltou()
 
     def pausar():
+        voltou()  # pausar vem logo depois de cada pedido (menos o último, ver abaixo)
         if primeira[0]:
             # 1º pedido (ou o 1º depois de uma pausa longa): só espera o que falta da pausa normal desde o
-            # último pedido a esta loja, que pode ter sido numa lista anterior
+            # último pedido a esta loja, que pode ter sido numa lista anterior. Se a lista anterior foi
+            # cancelada com um pedido no meio (a verificação do site pode levar até ~60 s), espera a resposta.
             primeira[0] = False
+            esperou = 0.0
+            while freio.pedindo and esperou < LISTA_ESPERA_PEDIDO:
+                if not esperar(0.5, parar, dormir):
+                    return CANCELOU
+                esperou += 0.5
             falta = 0 if freio.ultimo is None else _pausa(freio.ritmo, loja) - (freio.agora() - freio.ultimo)
             if falta > 0 and not esperar(falta, parar, dormir):
                 return CANCELOU
@@ -425,6 +446,7 @@ def buscar_na_loja(loja, cartas, nomes, parar, postar, dormir=None, freio=None, 
         if freio.falta() > 0:
             return FREIO
         freio.saiu()
+        pedindo[0] = True
         medida.saiu()
         return True
 
@@ -449,7 +471,10 @@ def buscar_na_loja(loja, cartas, nomes, parar, postar, dormir=None, freio=None, 
                 medida.retoma()
                 primeira[0] = True  # depois da espera longa, a próxima requisição sai sem pausa curta
                 continue
-            res, bloqueou = uma_carta(loja, cartas[i], nomes.de(i), pausar, medida)
+            try:
+                res, bloqueou = uma_carta(loja, cartas[i], nomes.de(i), pausar, medida)
+            finally:
+                voltou()
             if bloqueou:
                 if res is not None:
                     freio.verificacao = getattr(res, "msg", "") == "verificacao"

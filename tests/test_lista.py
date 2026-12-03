@@ -317,7 +317,7 @@ def test_cada_bloqueio_deixa_a_loja_mais_lenta():
     assert freio.ritmo == lista.LISTA_PAUSA_MAX  # nunca passa do máximo
 
 
-def lista_com_freio(cartas, freio, relogio, notas=None):
+def lista_com_freio(cartas, freio, relogio, notas=None, ao_dormir=None):
     """Como rodar, mas com o freio (e o relógio) de fora: o mesmo freio passa de uma lista para outra."""
     parar = threading.Event()
     nomes = Nomes(cartas, lambda c: ({c.lower()}, True), parar)
@@ -327,6 +327,8 @@ def lista_com_freio(cartas, freio, relogio, notas=None):
     def dormir(s):
         dormido.append(s)
         relogio[0] += s
+        if ao_dormir:
+            ao_dormir()
 
     medida = Medida(LOJA, notas.append, freio.agora, freio.ultimo) if notas is not None else None
     buscar_na_loja(LOJA, cartas, nomes, parar, lambda t, d: None, dormir=dormir, freio=freio, medida=medida)
@@ -344,6 +346,24 @@ def test_lista_nova_espera_a_pausa_desde_o_ultimo_pedido(monkeypatch):
     dormido = lista_com_freio(["B"], freio, relogio, notas)
     assert sum(dormido) >= lista.LISTA_PAUSA - 1  # esperou o resto da pausa desde o último pedido
     assert "depois do anterior da lista anterior" in notas[0]
+
+
+def test_lista_nova_espera_a_resposta_do_pedido_da_lista_cancelada(monkeypatch):
+    loja = LojaFalsa(monkeypatch)
+    relogio = [0.0]
+    freio = Freio((60,), agora=lambda: relogio[0])
+    freio.saiu()  # a lista cancelada ainda espera a resposta (verificação do site na janela)
+    freio.nova_lista()
+    pedido_em = []
+
+    def resposta_chega():
+        if freio.pedindo and relogio[0] >= 20:
+            freio.voltou()
+
+    monkeypatch.setattr(lista, "safe_search", lambda *a: pedido_em.append(relogio[0]) or loja.buscar(*a))
+    lista_com_freio(["B"], freio, relogio, ao_dormir=resposta_chega)
+    assert pedido_em[0] >= 20 + lista.LISTA_PAUSA  # esperou a resposta e, depois dela, a pausa normal
+    assert not freio.pedindo and freio.ultimo == relogio[0]
 
 
 def test_lista_nova_depois_de_um_tempo_sai_na_hora(monkeypatch):
