@@ -98,6 +98,7 @@ class Ponte:
         self._bloqueio_em = None  # quando uma loja limitou as requisições nesta busca (time.monotonic)
         self._comecar = None  # (sid, função) da lista preparada, à espera de comecar_lista
         self._registro_lista = Registro("lista.txt")  # ritmo de cada loja na busca de lista (debug/lista.txt)
+        self._freios = {}  # url da loja -> lista.Freio: último pedido, pausa e ritmo, de uma lista para outra
 
     # ---- envio para a página ---------------------------------------------------
     def _enviar(self, tipo, sid, dados):
@@ -439,8 +440,10 @@ class Ponte:
 
             rede.ao_usar_navegador(verificando)
             try:
-                freio = lista.Freio()
-                medida = lista.Medida(loja, self._registro_lista, freio.agora)
+                with self._lock:
+                    freio = self._freios.setdefault(loja["url"], lista.Freio())
+                freio.nova_lista()
+                medida = lista.Medida(loja, self._registro_lista, freio.agora, freio.ultimo)
                 lista.buscar_na_loja(loja, nomes_cartas, nomes, ctl.stop, postar, freio=freio, indices=indices,
                                      medida=medida)
             except Exception as e:  # noqa: BLE001 - uma loja com erro não derruba as outras

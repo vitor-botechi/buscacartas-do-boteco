@@ -57,6 +57,11 @@ LISTA_PAUSA_MAX = 12.0      # ...até este máximo
 # Teste real (30/11/2026, 49 cartas): com 9 s, 0 de 3; o bloqueio durou ~25 s, e tentar antes da hora fez as
 # lojas pedirem a verificação do site em seguida. A 1ª espera passou para 25 s (a soma das esperas é a mesma).
 LISTA_RETOMAR = (25, 36, 72, 144)
+# Entre uma lista e outra (a pessoa cancelou, editou ou buscou outra), cada loja guarda o último pedido, a
+# pausa em andamento e o ritmo: o 1º pedido da lista nova espera a pausa normal desde o último (teste de
+# 02/12/2026: saía na hora, 1 s depois, e as lojas deram 429). Sem pedido há mais que isto, o ritmo volta ao
+# normal (segundos).
+LISTA_ESQUECER = 600
 # Loja lida pelo navegador do programa (pediu a verificação do Cloudflare): cada página faz ~2 pedidos ao
 # site (a página e um script dela), contra 1 do pedido simples. Teste real (28/11/2026, 12 cartas, 4 lojas,
 # tudo pelo navegador no ritmo normal da lista): 3 lojas deram 429 "Access denied" quase juntas e uma pediu

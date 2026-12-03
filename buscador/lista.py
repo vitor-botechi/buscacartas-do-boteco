@@ -18,6 +18,7 @@ import time
 from buscador import rede
 from buscador.config import (
     LISTA_FATOR_NAVEGADOR,
+    LISTA_ESQUECER,
     LISTA_ITENS_POR_CARTA,
     LISTA_PAGINAS_POR_CARTA,
     LISTA_PAUSA,
@@ -187,6 +188,24 @@ class Freio:
         self.desistiu = False
         self.verificacao = False  # o último bloqueio foi a verificação do site (ninguém confirmou)
         self.ritmo = LISTA_PAUSA  # pausa mínima entre requisições desta loja (sorteada até 1,5x)
+        self.ultimo = None  # quando saiu o último pedido a esta loja (também numa lista anterior)
+
+    def saiu(self):
+        """Logo antes de um pedido à loja."""
+        self.ultimo = self.agora()
+
+    def nova_lista(self):
+        """A mesma loja numa lista nova (a pessoa cancelou, editou ou buscou outra lista): continuam o último
+        pedido, a pausa em andamento e o ritmo; a desistência e as tentativas zeram (as tentativas só se a pausa
+        já acabou). Sem pedido há mais de LISTA_ESQUECER, o ritmo volta ao normal."""
+        with self._lock:
+            agora = self.agora()
+            if self.desistiu or self.ate <= agora:
+                self.tentativa = 0
+            self.desistiu = False
+            self.verificacao = False
+            if self.ultimo is None or agora - self.ultimo > LISTA_ESQUECER:
+                self.ritmo = LISTA_PAUSA
 
     def falta(self):
         """Segundos que faltam da pausa (sobra de arredondamento, menos de 0,01 s, conta como zero)."""
@@ -265,14 +284,16 @@ class Medida:
     ritmo da lista com números; não muda nada no ritmo.
     anotar: quem grava a linha (Registro); agora: relógio em segundos (trocado nos testes)."""
 
-    def __init__(self, loja, anotar=None, agora=None):
+    def __init__(self, loja, anotar=None, agora=None, anterior=None):
+        """anterior: quando saiu o último pedido a esta loja numa lista anterior (Freio.ultimo)."""
         self.loja = loja
         self.nome = loja.get("name") or loja.get("url", "")
         self.anotar = anotar or (lambda texto: None)
         self.agora = agora or time.monotonic
         self.inicio = self.desde = self.agora()
         self.pedidos = self.seguidos = self.bloqueios = 0
-        self._saiu = self._anterior = self._primeiro = None
+        self._saiu = self._primeiro = None
+        self._anterior = anterior
 
     def _linha(self, texto):
         self.anotar(f"[{self.nome}] {texto}")
@@ -292,7 +313,8 @@ class Medida:
         self.seguidos += 1
         partes = [f"{self.pedidos}º pedido"]
         if self._anterior is not None:
-            partes.append(f"{_s(saiu - self._anterior)} depois do anterior")
+            da = " da lista anterior" if self._primeiro is None else ""
+            partes.append(f"{_s(saiu - self._anterior)} depois do anterior{da}")
         if rede.pelo_navegador(self.loja):
             partes.append("pelo navegador")
         if self._primeiro is None:
@@ -385,18 +407,24 @@ def buscar_na_loja(loja, cartas, nomes, parar, postar, dormir=None, freio=None, 
     "listafim".
     """
     freio = freio or Freio()
-    medida = medida or Medida(loja, agora=freio.agora)
+    medida = medida or Medida(loja, agora=freio.agora, anterior=freio.ultimo)
     primeira = [True]
 
     def pausar():
         if primeira[0]:
+            # 1º pedido (ou o 1º depois de uma pausa longa): só espera o que falta da pausa normal desde o
+            # último pedido a esta loja, que pode ter sido numa lista anterior
             primeira[0] = False
+            falta = 0 if freio.ultimo is None else _pausa(freio.ritmo, loja) - (freio.agora() - freio.ultimo)
+            if falta > 0 and not esperar(falta, parar, dormir):
+                return CANCELOU
         elif not esperar(_pausa(freio.ritmo, loja), parar, dormir):
             return CANCELOU
         if parar.is_set():
             return CANCELOU
         if freio.falta() > 0:
             return FREIO
+        freio.saiu()
         medida.saiu()
         return True
 
