@@ -317,6 +317,90 @@ def test_cada_bloqueio_deixa_a_loja_mais_lenta():
     assert freio.ritmo == lista.LISTA_PAUSA_MAX  # nunca passa do máximo
 
 
+def lista_com_freio(cartas, freio, relogio, notas=None, ao_dormir=None):
+    """Como rodar, mas com o freio (e o relógio) de fora: o mesmo freio passa de uma lista para outra."""
+    parar = threading.Event()
+    nomes = Nomes(cartas, lambda c: ({c.lower()}, True), parar)
+    nomes.trabalhar()
+    dormido = []
+
+    def dormir(s):
+        dormido.append(s)
+        relogio[0] += s
+        if ao_dormir:
+            ao_dormir()
+
+    medida = Medida(LOJA, notas.append, freio.agora, freio.ultimo) if notas is not None else None
+    buscar_na_loja(LOJA, cartas, nomes, parar, lambda t, d: None, dormir=dormir, freio=freio, medida=medida)
+    return dormido
+
+
+def test_lista_nova_espera_a_pausa_desde_o_ultimo_pedido(monkeypatch):
+    LojaFalsa(monkeypatch)
+    relogio = [0.0]
+    freio = Freio((60,), agora=lambda: relogio[0])
+    assert lista_com_freio(["A"], freio, relogio) == []  # 1ª lista: o 1º pedido sai na hora
+    relogio[0] += 1  # a pessoa cancela e começa outra lista 1 s depois
+    freio.nova_lista()
+    notas = []
+    dormido = lista_com_freio(["B"], freio, relogio, notas)
+    assert sum(dormido) >= lista.LISTA_PAUSA - 1  # esperou o resto da pausa desde o último pedido
+    assert "depois do anterior da lista anterior" in notas[0]
+
+
+def test_lista_nova_espera_a_resposta_do_pedido_da_lista_cancelada(monkeypatch):
+    loja = LojaFalsa(monkeypatch)
+    relogio = [0.0]
+    freio = Freio((60,), agora=lambda: relogio[0])
+    freio.saiu()  # a lista cancelada ainda espera a resposta (verificação do site na janela)
+    freio.nova_lista()
+    pedido_em = []
+
+    def resposta_chega():
+        if freio.pedindo and relogio[0] >= 20:
+            freio.voltou()
+
+    monkeypatch.setattr(lista, "safe_search", lambda *a: pedido_em.append(relogio[0]) or loja.buscar(*a))
+    lista_com_freio(["B"], freio, relogio, ao_dormir=resposta_chega)
+    assert pedido_em[0] >= 20 + lista.LISTA_PAUSA  # esperou a resposta e, depois dela, a pausa normal
+    assert not freio.pedindo and freio.ultimo == relogio[0]
+
+
+def test_lista_nova_depois_de_um_tempo_sai_na_hora(monkeypatch):
+    LojaFalsa(monkeypatch)
+    relogio = [0.0]
+    freio = Freio((60,), agora=lambda: relogio[0])
+    lista_com_freio(["A"], freio, relogio)
+    relogio[0] += 100
+    freio.nova_lista()
+    assert lista_com_freio(["B"], freio, relogio) == []
+
+
+def test_lista_nova_continua_a_pausa_e_o_ritmo_da_loja():
+    relogio = [0.0]
+    freio = Freio((25, 36), agora=lambda: relogio[0])
+    freio.saiu()
+    freio.bloqueou()
+    ritmo = freio.ritmo
+    relogio[0] = 5
+    freio.nova_lista()
+    assert freio.falta() == 20 and freio.ritmo == ritmo and freio.tentativa == 1  # a pausa continua
+    relogio[0] = 5 + lista.LISTA_ESQUECER + 1
+    freio.nova_lista()
+    assert freio.ritmo == lista.LISTA_PAUSA and freio.tentativa == 0  # muito tempo sem pedido: ritmo normal
+
+
+def test_lista_nova_zera_a_desistencia():
+    relogio = [0.0]
+    freio = Freio((10,), agora=lambda: relogio[0])
+    freio.bloqueou()
+    relogio[0] = 11
+    freio.bloqueou()
+    assert freio.desistiu
+    freio.nova_lista()
+    assert not freio.desistiu and freio.tentativa == 0
+
+
 def test_so_busca_as_cartas_pedidas(monkeypatch):
     """Ao editar a lista, a loja busca só as cartas novas (as outras a página já tem)."""
     loja = LojaFalsa(monkeypatch)
