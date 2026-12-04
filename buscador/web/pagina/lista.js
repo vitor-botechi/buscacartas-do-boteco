@@ -49,7 +49,8 @@ function desenharPrevia() {
   const nLojas = lojas.filter((l) => l.marcada).length;
   const linhas = todas.map((c, i) => {
     const fora = c.basico && $("lista-basicos").checked;
-    const quis = c.parecidos ? `<div class="lp-quis">Não reconheci esta carta. Você quis dizer ${juntarSugestoes(c.parecidos, i)}?</div>` : "";
+    const sugestoes = c.parecidos ? juntarSugestoes(c.parecidos, i) : "";
+    const quis = sugestoes ? `<div class="lp-quis">Não reconheci esta carta. Você quis dizer ${sugestoes}${sugestoes.endsWith("?</button>") ? "" : "?"}</div>` : "";
     return `<div class="${fora ? "fora" : quis ? "desconhecida" : ""}">${c.qtd} × ${esc(c.nome)}${fora ? " <i>(terreno básico)</i>" : ""}${quis}</div>`;
   });
   linhas.push(...ignoradas.map((l) => `<div class="nao-entendi" title="Esta linha não foi entendida como carta">? ${esc(l)}</div>`));
