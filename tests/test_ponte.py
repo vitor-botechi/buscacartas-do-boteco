@@ -346,6 +346,14 @@ def test_ler_lista_pela_ponte(ponte):
     assert [(c["qtd"], c["nome"]) for c in lida["cartas"]] == [(4, "Sol Ring"), (1, "Ilha")]
 
 
+def test_ler_lista_com_voce_quis_dizer(ponte):
+    lida = ponte.ler_lista("4x Sol Rnig\n1 Sol Ring (CMM) 410\n2 Anel Solar")
+    assert [x["en"] for x in lida["cartas"][0]["parecidos"]] == ["Sol Ring"]
+    assert "parecidos" not in lida["cartas"][1] and "parecidos" not in lida["cartas"][2]
+    assert ponte.trocar_na_lista("4x Sol Rnig\n1 Island", "Sol Rnig", "Sol Ring") == "4x Sol Ring\n1 Island"
+    assert ponte.trocar_na_lista("4x Sol Rnig", "Sol Rnig", None) == "4x Sol Rnig"
+
+
 def test_buscar_lista_manda_carta_por_carta(ponte, lista_rapida):
     r = ponte.buscar_lista([{"qtd": 4, "nome": "Sol Ring"}, {"qtd": 1, "nome": " Ilha "}, {"qtd": 2, "nome": "sol ring"}])
     assert [c["nome"] for c in r["cartas"]] == ["Sol Ring", "Ilha"]  # repetida sai

@@ -408,6 +408,12 @@ aside.lousa { display: flex; flex-direction: column; width: 246px; padding: 22px
 .lista-previa .fora { color: #a29a88; text-decoration: line-through; }
 .lista-previa .fora i { text-decoration: none; font-style: normal; }
 .lista-previa .nao-entendi { color: var(--ambar); }
+/* carta com nome que não está na base: "Você quis dizer" embaixo, com a sugestão que troca o nome no texto */
+.lista-previa .desconhecida { color: var(--ambar); }
+.lp-quis { margin: 0 0 4px 16px; font-size: 12px; line-height: 1.4; color: var(--cinza); }
+.lp-quis .link { padding: 0; font-size: 12px; font-weight: 600; color: var(--tijolo); text-decoration: underline; }
+.lp-quis .sug-en { font-size: 12px; }
+.lista-info.lista-quis { color: var(--ambar); }
 .lista-previa .vazia { margin: 0; color: var(--cinza); }
 .modal label.lista-basicos { display: flex; margin: 10px 0 4px; color: var(--texto); font-size: 13px; }
 .modal label.lista-basicos[hidden] { display: none; }
@@ -442,6 +448,8 @@ aside.lousa { display: flex; flex-direction: column; width: 246px; padding: 22px
 .tabela-lista th { cursor: default; padding: 8px 10px 6px; font-size: 12px; }
 .tabela-lista th:hover { text-decoration: none; color: var(--cinza); }
 .tabela-lista th.th-loja { color: var(--texto); font-weight: 600; border-top: 4px solid var(--cor-loja); }
+/* o cabeçalho com o nome das lojas fica preso no alto ao rolar a lista: não precisa decorar qual coluna é cada loja */
+.tabela-lista thead th { position: sticky; top: 0; z-index: 2; background: var(--papel); box-shadow: 0 1px 0 #e6dcc6; }
 .tabela-lista td { padding: 5px 10px; border-top: 1px solid var(--pauta); vertical-align: middle; }
 .carta-lista { cursor: pointer; }
 .carta-lista:hover { background: rgba(120, 90, 40, .06); }

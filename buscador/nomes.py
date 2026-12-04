@@ -134,6 +134,7 @@ class Base:
                         em_ingles.setdefault(chave, set()).add(en)
         self._linhas, self._conhecidos = linhas, frozenset(conhecidos)
         self._em_ingles = em_ingles
+        self._quis = {}  # quis_dizer já calculados (a lista colada é lida de novo a cada tecla)
 
     # ---- procurar --------------------------------------------------------------------------------
     def eh_carta(self, texto):
@@ -235,6 +236,21 @@ class Base:
         achados.sort(key=lambda a: (-a[0], a[1], a[2], a[3]))
         melhor = achados[0][0]  # só os quase tão parecidos quanto o melhor
         return [a[4] for a in achados if a[0] >= melhor - 0.05][:n]
+
+    def quis_dizer(self, texto, n=3):
+        """Para uma linha da lista colada que não é o nome de nenhuma carta: as cartas que a pessoa
+        provavelmente quis dizer. Primeiro os nomes parecidos (erro de digitação: "Lightnig Bolt");
+        sem eles, as cartas que têm o texto no nome ("Continue" -> "Continue?", "Omnath" -> as Omnath),
+        porque a lista busca só o nome exato. [] se é uma carta ou se a base não abriu."""
+        self.carregar()
+        chave = norm(texto or "")
+        if not self.cartas or not chave or chave in self._conhecidos:
+            return []
+        if chave not in self._quis:
+            if len(self._quis) > 500:
+                self._quis.clear()
+            self._quis[chave] = self.parecidos(texto, n) or self.sugerir(texto, n)
+        return self._quis[chave]
 
     def _sugestao(self, en, pt):
         id_, pts = self.cartas[en]
