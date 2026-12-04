@@ -114,6 +114,20 @@ def ler_lista(texto):
     return {"cartas": cartas, "ignoradas": ignoradas}
 
 
+def trocar_nome(texto, nome, novo):
+    """Troca, no texto colado, o nome de uma carta por outro em todas as linhas dela ("Você quis dizer").
+    A quantidade e o resto da linha (edição, número) ficam como estavam."""
+    alvo, linhas = norm(nome or ""), (texto or "").split("\n")
+    for k, linha in enumerate(linhas):
+        lida = ler_linha(linha)
+        if lida is None or norm(lida[1]) != alvo:
+            continue
+        qtd, lido = lida
+        i = linha.find(lido)
+        linhas[k] = linha[:i] + novo + linha[i + len(lido):] if i >= 0 else f"{qtd} {novo}"
+    return "\n".join(linhas)
+
+
 def segundos_estimados(n_cartas):
     """Tempo aproximado da busca: as lojas andam juntas; em cada uma, LISTA_PAGINAS_POR_CARTA páginas por
     carta, cada uma depois da pausa média (1,25 x LISTA_PAUSA)."""

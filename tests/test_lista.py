@@ -5,7 +5,9 @@ import threading
 import pytest
 
 from buscador import lista
-from buscador.lista import Freio, Medida, Nomes, buscar_na_loja, ler_linha, ler_lista, situacao_busca, situacao_produto
+from buscador.lista import (
+    Freio, Medida, Nomes, buscar_na_loja, ler_linha, ler_lista, situacao_busca, situacao_produto, trocar_nome,
+)
 from buscador.modelos import Item, Offer, StoreResult
 
 LOJA = {"name": "Loja Teste", "url": "https://loja.example"}
@@ -65,6 +67,16 @@ Sideboard
 def test_repetida_com_maiusculas_e_acentos_diferentes():
     lida = ler_lista("1 Pântano\n2 pantano")
     assert lida["cartas"] == [{"qtd": 3, "nome": "Pântano", "basico": True}]
+
+
+def test_trocar_nome_em_todas_as_linhas_da_carta():
+    texto = "Deck\n4 Lightnig Bolt (M10) 146\n1 Sol Ring\n\nSideboard\n2x lightnig bolt"
+    assert trocar_nome(texto, "Lightnig Bolt", "Lightning Bolt") == (
+        "Deck\n4 Lightning Bolt (M10) 146\n1 Sol Ring\n\nSideboard\n2x Lightning Bolt")
+
+
+def test_trocar_nome_sem_o_nome_igual_na_linha_reescreve_a_linha():
+    assert trocar_nome("3  Lightnig   Bolt", "Lightnig Bolt", "Lightning Bolt") == "3 Lightning Bolt"
 
 
 # ---- busca numa loja ----------------------------------------------------------------------------

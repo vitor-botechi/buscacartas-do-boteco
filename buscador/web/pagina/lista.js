@@ -47,9 +47,11 @@ function desenharPrevia() {
   const basicos = todas.filter((c) => c.basico);
   const ignoradas = listaLida ? listaLida.ignoradas : [];
   const nLojas = lojas.filter((l) => l.marcada).length;
-  const linhas = todas.map((c) => {
+  const linhas = todas.map((c, i) => {
     const fora = c.basico && $("lista-basicos").checked;
-    return `<div class="${fora ? "fora" : ""}">${c.qtd} × ${esc(c.nome)}${fora ? " <i>(terreno básico)</i>" : ""}</div>`;
+    const sugestoes = c.parecidos ? juntarSugestoes(c.parecidos, i) : "";
+    const quis = sugestoes ? `<div class="lp-quis">Não reconheci esta carta. Você quis dizer ${sugestoes}${sugestoes.endsWith("?</button>") ? "" : "?"}</div>` : "";
+    return `<div class="${fora ? "fora" : quis ? "desconhecida" : ""}">${c.qtd} × ${esc(c.nome)}${fora ? " <i>(terreno básico)</i>" : ""}${quis}</div>`;
   });
   linhas.push(...ignoradas.map((l) => `<div class="nao-entendi" title="Esta linha não foi entendida como carta">? ${esc(l)}</div>`));
   $("lista-previa").innerHTML = linhas.length ? linhas.join("")
@@ -64,6 +66,11 @@ function desenharPrevia() {
   }
   if (basicos.length) $("lista-basicos-n").textContent = `(${basicos.length})`;
   $("lista-basicos").closest("label").hidden = !basicos.length;
+  const desconhecidas = cartas.filter((c) => c.parecidos).length;
+  $("lista-quis").textContent = desconhecidas
+    ? `⚠ ${desconhecidas === 1 ? "Uma carta tem um nome que não reconheci" : `${desconhecidas} cartas têm um nome que não reconheci`}: ` +
+      "clique na sugestão para trocar. Se o nome estiver certo, pode buscar assim mesmo."
+    : "";
   $("lista-ignoradas").textContent = ignoradas.length ? `${plural(ignoradas.length, "linha não entendida", "linhas não entendidas")} (marcadas com ?) fica de fora.` : "";
   $("lista-info").textContent = info;
   $("lista-calma").textContent = cartas.length && nLojas && !erro
@@ -72,6 +79,26 @@ function desenharPrevia() {
   $("lista-erro").textContent = erro;
   $("lista-buscar").disabled = !cartas.length || Boolean(erro);
 }
+
+// "Você quis dizer" de uma carta da prévia: nome em destaque como nas sugestões (inglês ou português)
+function juntarSugestoes(parecidos, i) {
+  const nomes = parecidos.map((s, j) => {
+    const [principal, outro] = idiomaNome === "pt" && s.pt ? [s.pt, s.en] : [s.en, s.pt];
+    const segundo = outro && norm(outro) !== norm(principal) ? ` <span class="sug-en">(${esc(outro)})</span>` : "";
+    return `<button class="link" data-trocar="${i}" data-sugestao="${j}" title="Trocar na lista">${esc(principal)}</button>${segundo}`;
+  });
+  return nomes.length > 1 ? nomes.slice(0, -1).join(", ") + " ou " + nomes[nomes.length - 1] : nomes[0];
+}
+
+// troca o nome no texto colado (em todas as linhas da carta) e lê a lista de novo
+$("lista-previa").addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-trocar]");
+  const c = b && listaLida && listaLida.cartas[+b.dataset.trocar];
+  const s = c && c.parecidos && c.parecidos[+b.dataset.sugestao];
+  if (!s) return;
+  $("lista-texto").value = await api().trocar_na_lista($("lista-texto").value, c.nome, s.en);
+  lerListaColada();
+});
 
 $("lista").onclick = abrirJanelaLista;
 $("lista-cancelar").onclick = fecharJanelaLista;
