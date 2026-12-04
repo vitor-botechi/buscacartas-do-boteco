@@ -125,7 +125,7 @@ async function buscarLista(cartas, semHistorico = false) {
   }
   if (reaproveitadas) tela.tempo = anterior.tempo;  // vale a idade da busca mais antiga: depois de 30 min, refaz tudo
   tela.lista = { cartas: r.cartas, lojas: r.lojas, vista: anterior ? anterior.lista.vista : "carta", inicio: Date.now(),
-    res, estado, cancelada: false, reaproveitadas };
+    res, estado, cancelada: false, reaproveitadas, compradas: anterior ? { ...(anterior.lista.compradas || {}) } : {} };
   $("carta").value = "";
   atualizarNavegacao();
   desenhar();
@@ -267,9 +267,31 @@ function desenharLista() {
       <button class="aba${L.vista === "carta" ? " ativa" : ""}" data-vista="carta">Por carta</button>
       <button class="aba${L.vista === "loja" ? " ativa" : ""}" data-vista="loja">Por loja</button>
       <button class="aba${L.vista === "carrinho" ? " ativa" : ""}" data-vista="carrinho">🛒 Carrinho mais barato</button>
-      <span class="lista-acoes">${tela.pendentes ? '<button class="btn pequeno" data-lista-cancelar>Cancelar a busca</button>' : ""}
+      <span class="lista-acoes">${botaoQueFalta(L)}${tela.pendentes ? '<button class="btn pequeno" data-lista-cancelar>Cancelar a busca</button>' : ""}
       <button class="link" data-lista-editar>Editar a lista</button></span></div>`;
   return `<div class="lista${tela.pendentes ? " rodando" : ""}">${andamento(L)}${avisoFaltando(L, cs)}${abas}${L.vista === "carta" ? vistaPorCarta(L, cs) : L.vista === "carrinho" ? vistaCarrinho(L, cs) : vistaPorLoja(L, cs)}</div>`;
+}
+
+/* ---------------- cartas compradas ---------------- */
+// A pessoa marca o que já comprou (✓) e copia o resto: as não marcadas, com a quantidade, no formato
+// de colar (para buscar de novo ou anotar). Fica só na tela (e no histórico), pelo nome da carta.
+const comprada = (L, c) => Boolean(L.compradas && L.compradas[norm(c.nome)]);
+const queFalta = (L) => L.cartas.filter((c) => !comprada(L, c));
+
+function botaoQueFalta(L) {
+  const marcadas = L.cartas.length - queFalta(L).length;
+  if (!marcadas) return "";
+  const resto = queFalta(L).length;
+  return resto
+    ? `<button class="btn pequeno" data-copiar-que-falta title="Copia as ${resto === 1 ? "carta que você não marcou" : `${resto} cartas que você não marcou`} como comprada (✓), com a quantidade, no formato de lista: para colar nas anotações ou buscar de novo">📋 Copiar o que falta (${resto})</button>`
+    : '<span class="tudo-comprado">✓ Tudo comprado!</span>';
+}
+
+function botaoComprei(L, c, i) {
+  const ok = comprada(L, c);
+  return `<button class="comprei${ok ? " feito" : ""}" data-comprei="${i}" aria-pressed="${ok}" title="${ok
+    ? "Marcada como comprada. Clique para desmarcar"
+    : "Marcar como comprada. Depois, “Copiar o que falta” copia só as cartas que você não marcou"}">✓</button>`;
 }
 
 // cartas que nenhuma loja tem (só depois que a busca termina: antes, ainda podem aparecer)
@@ -373,8 +395,9 @@ function vistaPorCarta(L, cs) {
   const linhas = L.cartas.map((c, i) => {
     const melhor = melhorLoja(L, cs, i);
     const nenhuma = !tela.pendentes && L.lojas.every((l) => ["nao_tem", "erro"].includes(cs[i][l.url].estado));
-    return `<tr class="${nenhuma ? "ninguem" : ""}"><td class="carta-lista" data-carta-lista="${i}" title="Ver as edições desta carta em cada loja">
-        ${nomeNaLista(L, c, i)}</td>
+    const classes = [nenhuma ? "ninguem" : "", comprada(L, c) ? "comprada" : ""].filter(Boolean).join(" ");
+    return `<tr class="${classes}"><td class="carta-lista" data-carta-lista="${i}" title="Ver as edições desta carta em cada loja">
+        <span class="com-comprei">${botaoComprei(L, c, i)}${nomeNaLista(L, c, i)}</span></td>
       ${L.lojas.map((l) => celula(cs[i][l.url], l.url === melhor)).join("")}</tr>`;
   }).join("");
   const totais = L.lojas.map((l) => {
@@ -638,6 +661,25 @@ function cliqueNaLista(e) {
   if (aba) { L.vista = aba.dataset.vista; desenhar(); return true; }
   if (e.target.closest("[data-lista-cancelar]")) { cancelarLista(); return true; }
   if (e.target.closest("[data-lista-editar]")) { abrirJanelaLista(); return true; }
+  const comprei = e.target.closest("[data-comprei]");
+  if (comprei) {
+    const k = norm(L.cartas[+comprei.dataset.comprei].nome);
+    const marcadas = { ...(L.compradas || {}) };
+    if (marcadas[k]) delete marcadas[k]; else marcadas[k] = true;
+    L.compradas = marcadas;
+    desenhar();
+    return true;
+  }
+  const queFaltaBtn = e.target.closest("[data-copiar-que-falta]");
+  if (queFaltaBtn) {
+    const texto = queFalta(L).map((c) => `${c.qtd} ${c.nome}`).join("\n");
+    const antes = queFaltaBtn.textContent;
+    copiarTexto(texto).then((ok) => {
+      queFaltaBtn.textContent = ok ? "✓ Copiado! Cole nas anotações ou em 📝 Lista" : "Não consegui copiar";
+      setTimeout(() => { if (queFaltaBtn.isConnected) queFaltaBtn.textContent = antes; }, 2500);
+    });
+    return true;
+  }
   const tirar = e.target.closest("[data-tirar-loja]");
   if (tirar) { L.fora = { ...(L.fora || {}), [tirar.dataset.tirarLoja]: true }; desenhar(); return true; }
   const devolver = e.target.closest("[data-devolver-loja]");

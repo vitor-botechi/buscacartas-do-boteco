@@ -448,6 +448,16 @@ aside.lousa { display: flex; flex-direction: column; width: 246px; padding: 22px
 .carta-lista .qtd { color: var(--cinza); font-variant-numeric: tabular-nums; }
 .carta-lista .nome-arte { font-weight: 500; }
 tr.ninguem .carta-lista .nome-arte { color: var(--vermelho); }
+/* ✓ comprei: a carta marcada fica apagada e riscada; "Copiar o que falta" copia as outras */
+.com-comprei { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.com-comprei .nome-linha { flex: 1; }
+.comprei { flex-shrink: 0; width: 20px; height: 20px; padding: 0; border: 1.5px solid #cbbfa4; border-radius: 5px;
+  background: #fff; color: transparent; font-size: 12px; font-weight: 700; line-height: 1; cursor: pointer; }
+.comprei:hover { border-color: var(--verde); color: var(--verde); }
+.comprei.feito { background: var(--verde); border-color: var(--verde); color: #fff; }
+tr.comprada .nome-arte { text-decoration: line-through; color: var(--cinza); }
+tr.comprada .qtd, tr.comprada .cel { opacity: .45; }
+.tudo-comprado { color: var(--verde); font-weight: 600; }
 .cel { font-size: 12.5px; }
 .cel .preco { padding: 0; font-size: 14px; text-align: left; margin-right: 6px; }
 .cel .un { font-size: 12px; }
