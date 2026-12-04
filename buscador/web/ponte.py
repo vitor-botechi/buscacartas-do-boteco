@@ -375,8 +375,20 @@ class Ponte:
 
     # ---- busca de uma lista inteira ------------------------------------------------------
     def ler_lista(self, texto):
-        """Lê a lista colada (sem buscar nada). Devolve {cartas: [{qtd, nome, basico}], ignoradas}."""
-        return lista.ler_lista(texto)
+        """Lê a lista colada (sem buscar nada). Devolve {cartas: [{qtd, nome, basico}], ignoradas}.
+        A carta cujo nome não está na base de nomes ganha "parecidos" ("Você quis dizer", sem consulta)."""
+        lida = lista.ler_lista(texto if isinstance(texto, str) else "")
+        for c in lida["cartas"]:
+            parecidos = nomes.BASE.quis_dizer(c["nome"])
+            if parecidos:
+                c["parecidos"] = parecidos
+        return lida
+
+    def trocar_na_lista(self, texto, nome, novo):
+        """Texto da lista com o nome de uma carta trocado pela sugestão escolhida no "Você quis dizer"."""
+        if not all(isinstance(x, str) for x in (texto, nome, novo)) or not clean_card_name(novo):
+            return texto
+        return lista.trocar_nome(texto, nome, clean_card_name(novo))
 
     def buscar_lista(self, cartas):
         """Começa a busca da lista nas lojas marcadas. cartas: [{qtd, nome}] (já sem as que a pessoa

@@ -99,6 +99,28 @@ def test_parecidos_nao_sugere_quando_o_texto_esta_num_nome():
     assert base().parecidos("xyzwq") == []          # nada parecido
 
 
+def test_quis_dizer_da_lista_colada():
+    b = base()
+    assert [x["en"] for x in b.quis_dizer("Lightnig Bolt")] == ["Lightning Bolt"]  # erro de digitação
+    assert [x["en"] for x in b.quis_dizer("Continue")] == []
+    assert [x["en"] for x in b.quis_dizer("Windfal")] == ["Windfall", "Unexpected Windfall"]  # parte do nome
+    assert [x["en"] for x in b.quis_dizer("omnath")][:2] == ["Omnath, Locus of Mana", "Omnath, Locus of Rage"]
+    assert b.quis_dizer("Sol Ring") == [] and b.quis_dizer("anel solar") == []  # carta certa
+    assert b.quis_dizer("Insectile Aberration") == []  # uma face
+    assert b.quis_dizer("xyzwq") == []
+
+
+def test_quis_dizer_guarda_o_resultado(monkeypatch):
+    b = base()
+    assert b.quis_dizer("Lightnig Bolt")
+    monkeypatch.setattr(b, "parecidos", lambda *a: 1 / 0)  # a lista é lida de novo a cada tecla
+    assert b.quis_dizer("lightnig bolt")[0]["en"] == "Lightning Bolt"
+
+
+def test_quis_dizer_sem_a_base():
+    assert Base(caminho_base="nao-existe.jsonl", caminho_local="nao-existe.json").quis_dizer("Lightnig Bolt") == []
+
+
 def test_eh_carta():
     b = base()
     assert b.eh_carta("Unexpected Windfall") and b.eh_carta("sorte inesperada")
