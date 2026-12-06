@@ -418,12 +418,15 @@ def _pausa(ritmo, loja):
     return random.uniform(ritmo, ritmo * 1.5)
 
 
-def buscar_na_loja(loja, cartas, nomes, parar, postar, dormir=None, freio=None, indices=None, medida=None):
+def buscar_na_loja(loja, cartas, nomes, parar, postar, dormir=None, freio=None, indices=None, medida=None,
+                   adiadas=None):
     """Busca a lista inteira numa loja, carta por carta.
 
     freio: a pausa e o ritmo desta loja (Freio). medida: o registro desta loja (Medida).
     indices: as cartas (posições em `cartas`) que esta loja ainda precisa buscar (None = todas). Ao
     editar a lista, as que já foram buscadas há pouco ficam de fora.
+    adiadas: função que dá as posições das cartas que a pessoa marcou como compradas (✓) enquanto a
+    lista roda; elas vão para o fim da fila (as outras vêm primeiro) e voltam ao lugar se desmarcadas.
     postar(tipo, dados): "lista" (resultado de uma carta: {"i", "res"}), "listapausa" ({"segundos",
     "tentativa"}), "listaretoma", "listadesiste" ({"de": índice da primeira carta não verificada, "verificacao": parou na verificação do site}) e
     "listafim".
@@ -465,10 +468,13 @@ def buscar_na_loja(loja, cartas, nomes, parar, postar, dormir=None, freio=None, 
         return True
 
     fila = list(range(len(cartas)) if indices is None else indices)
+    lugar = {j: n for n, j in enumerate(fila)}  # ordem da lista, para a carta desmarcada voltar ao lugar
     k = 0
     como = "cancelada"
     try:
         while k < len(fila):
+            fim = adiadas() if adiadas else ()
+            fila[k:] = sorted(fila[k:], key=lambda j: (j in fim, lugar[j]))
             i = fila[k]
             if parar.is_set():
                 return

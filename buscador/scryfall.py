@@ -114,7 +114,8 @@ class MemoriaEmDisco:
                 raise ValueError("versão diferente")
         except (OSError, ValueError):
             dados = {}
-        self._dados = {k: v for k, v in dados.items() if k != "versao" and isinstance(v, dict)}
+        self._dados = {k: v for k, v in dados.items()
+                       if k != "versao" and k not in TIPOS_VELHOS and isinstance(v, dict)}
 
     def pegar(self, tipo, chave):
         """O valor guardado, ou None se não houver (ou já venceu)."""
@@ -195,16 +196,29 @@ def add_names(names, text):
             names.add(part.strip())
 
 
+def _faces(nome):
+    return [f.strip() for f in nome.split("//") if f.strip()]
+
+
 def matches_exact(item_name, names):
+    from buscador.nomes import BASE
+
     base = norm(strip_suffix(item_name))
-    parts = [p.strip() for p in re.split(r"/+", base) if p.strip()]  # "Nome PT / Nome EN" ou "A // B"
-    if not (base in names or any(p in names for p in parts)):
+    # "Nome PT / Nome EN": cada lado é um nome. "A // B" é UMA carta (duas faces, aventura...), e uma
+    # face só vale se não for, sozinha, outra carta: "Emeritus of Conflict // Lightning Bolt" não é o
+    # Lightning Bolt. Pelo mesmo motivo, buscando "Emeritus of Conflict", a face "Lightning Bolt" que
+    # veio nos nomes aceitos não vale sozinha: o Lightning Bolt comum é outra carta.
+    outras = {f for n in names if "//" in n for f in _faces(n) if BASE.carta_sozinha(f)}
+    aceitos = set(names) - outras
+    lados = [p.strip() for p in re.split(r"(?<!/)/(?!/)", base) if p.strip()]
+    if not (base in aceitos or any(
+            lado in aceitos or any(f in aceitos and not BASE.carta_sozinha(f) for f in _faces(lado))
+            for lado in lados)):
         return False
     # Entre parênteses costuma vir a edição ou o acabamento ("(#266)", "(Foil)"), mas também o nome de
     # OUTRA carta com o mesmo nome em português: Windfall e Unexpected Windfall são as duas "Sorte
     # Inesperada", e a loja escreve "Sorte Inesperada (Unexpected Windfall)". Nome de carta que não é
     # um dos nomes aceitos: é outra carta.
-    from buscador.nomes import BASE
     return not any(norm(s) not in names and BASE.eh_carta(s) for s in suffixes(item_name))
 
 
@@ -286,6 +300,10 @@ def _resolve_names(card, urgente):
 # guardada aqui), e as consultas passam uma por vez (trava), no ritmo de scry_get.
 
 _arte_trava = threading.Lock()
+# Tipo das artes no scryfall.json. Era "artes"; virou "arte" (05/12/2026) porque as guardadas antes, de
+# nomes em português, podiam ser de outra carta (ver _buscar_carta). As antigas são apagadas ao ler.
+ARTE = "arte"
+TIPOS_VELHOS = ("artes",)
 _artes = {}       # (nome, edição) normalizados -> endereço da imagem ("" = o Scryfall não tem)
 _edicoes = None   # nome normalizado da edição -> código ("m12"), lido uma vez de /sets
 _codigos = set()  # códigos de edição que o Scryfall conhece
@@ -333,6 +351,21 @@ def set_codes(edition, code=""):
 
 
 def _buscar_carta(nome, edicao, codigo=""):
+    # O nome que a loja escreveu pode estar em português, e o "fuzzy" do Scryfall só conhece os nomes em
+    # inglês: com "Raio" (Lightning Bolt), devolvia outra carta (Samurai of the Pale Curtain). A base de
+    # nomes já sabe o nome em inglês: com ele, a consulta é pelo nome exato.
+    from buscador.nomes import BASE
+
+    ingleses = BASE.ingles_de(nome)
+    for en in ingleses:
+        for code in set_codes(edicao, codigo):
+            r = scry_get("/cards/named", {"exact": en, "set": code})
+            if r.status_code == 200:
+                return r.json()
+    if ingleses:
+        r = scry_get("/cards/named", {"exact": ingleses[0]})
+        if r.status_code == 200:
+            return r.json()
     for code in set_codes(edicao, codigo):
         r = scry_get("/cards/named", {"exact": nome, "set": code})
         if r.status_code == 200:
@@ -359,7 +392,7 @@ def card_art(item_name, edition="", code=""):
     with _arte_trava:
         if chave in _artes:
             return _artes[chave]
-        guardada = DISCO.pegar("artes", "|".join(chave))
+        guardada = DISCO.pegar(ARTE, "|".join(chave))
         if isinstance(guardada, str):
             _artes[chave] = guardada
             return guardada
@@ -368,7 +401,7 @@ def card_art(item_name, edition="", code=""):
         except (requests.RequestException, ValueError):
             return ""
         _artes[chave] = card_image(carta) if carta else ""
-        DISCO.guardar("artes", "|".join(chave), _artes[chave], SCRY_DIAS if _artes[chave] else SCRY_DIAS_SEM_RESPOSTA)
+        DISCO.guardar(ARTE, "|".join(chave), _artes[chave], SCRY_DIAS if _artes[chave] else SCRY_DIAS_SEM_RESPOSTA)
         return _artes[chave]
 
 
@@ -377,4 +410,4 @@ def forget_art(item_name, edition="", code=""):
     chave = (norm(item_name or ""), norm(edition or ""), (code or "").lower())
     with _arte_trava:
         _artes.pop(chave, None)
-    DISCO.esquecer("artes", "|".join(chave))
+    DISCO.esquecer(ARTE, "|".join(chave))

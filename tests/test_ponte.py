@@ -103,6 +103,26 @@ def test_adicionar_e_remover_loja(ponte):
     assert len(ponte.remover_loja("https://www.overrun.com.br")) == len(lojas)  # loja padrão não sai
 
 
+def test_adiar_compradas_so_vale_para_a_lista_atual(ponte):
+    r = ponte.buscar_lista([{"qtd": 1, "nome": "Sol Ring"}, {"qtd": 2, "nome": "Lightning Bolt"}])
+    assert ponte.adiar_compradas(r["sid"], [1]) is True
+    assert ponte._compradas[1][0] == frozenset({1})
+    assert ponte.adiar_compradas(r["sid"] - 1, [0]) is False  # lista antiga
+    assert ponte.adiar_compradas(r["sid"], "1") is False
+    assert ponte._compradas[1][0] == frozenset({1})
+    ponte.adiar_compradas(r["sid"], [])
+    assert ponte._compradas[1][0] == frozenset()
+
+
+def test_texto_copiado_vem_inteiro(ponte, monkeypatch):
+    # o "Colar" do botão direito cola tudo (a lista colada tem várias linhas), sem limpar
+    copiado = "4 Lightning Bolt\r\n2 Sol Ring"
+    monkeypatch.setattr(ponte_mod, "ler_area_de_transferencia", lambda: copiado)
+    assert ponte.texto_copiado() == copiado
+    monkeypatch.setattr(ponte_mod, "ler_area_de_transferencia", lambda: None)  # fora do Windows
+    assert ponte.texto_copiado() is None
+
+
 def test_auto_limite_fica_entre_0_e_10(ponte):
     assert ponte.salvar_auto_limite("99") == 10
     assert ponte.salvar_auto_limite("x") == 5
