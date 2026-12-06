@@ -180,6 +180,19 @@ def test_buscar_manda_o_resultado_e_os_detalhes_automaticos(ponte, lojas_falsas)
     assert len(lojas_falsas) == 2  # uma página por item, nunca mais
 
 
+def test_buscar_devolve_o_endereco_da_carta_na_ligamagic(ponte, lojas_falsas):
+    # para o botão "LigaMagic ↗" do resumo, mesmo quando nenhuma loja tem a carta
+    r = ponte.buscar("anel solar", False, 0)
+    assert r["liga"] == "https://www.ligamagic.com.br/?view=cards/card&card=Sol%20Ring"  # nome em inglês da base
+    ponte._janela.espera(lambda ev: any(e[0] == "result" for e in ev))
+
+
+def test_endereco_da_ligamagic_sem_o_nome_na_base():
+    assert ponte_mod.liga_da_busca("Carta Nova") == "https://www.ligamagic.com.br/?view=cards/card&card=Carta%20Nova"
+    # nome de duas cartas em português: vai o texto buscado, e a LigaMagic mostra as duas
+    assert ponte_mod.liga_da_busca("Sorte Inesperada").endswith("card=Sorte%20Inesperada")
+
+
 def test_carta_de_duas_faces_que_a_loja_escreve_so_com_a_frente(ponte, monkeypatch):
     # "Tatuzão da Bronze / Brass's Tunnel-Grinder": o nome inteiro "A // B" não acha; a frente acha
     buscas = []
