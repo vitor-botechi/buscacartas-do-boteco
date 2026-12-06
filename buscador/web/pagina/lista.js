@@ -83,11 +83,10 @@ function desenharPrevia() {
 // "Você quis dizer" de uma carta da prévia: nome em destaque como nas sugestões (inglês ou português)
 function juntarSugestoes(parecidos, i) {
   const nomes = parecidos.map((s, j) => {
-    const [principal, outro] = idiomaNome === "pt" && s.pt ? [s.pt, s.en] : [s.en, s.pt];
-    const segundo = outro && norm(outro) !== norm(principal) ? ` <span class="sug-en">(${esc(outro)})</span>` : "";
+    const [principal, segundo] = nomeSugerido(s);
     return `<button class="link" data-trocar="${i}" data-sugestao="${j}" title="Trocar na lista">${esc(principal)}</button>${segundo}`;
   });
-  return nomes.length > 1 ? nomes.slice(0, -1).join(", ") + " ou " + nomes[nomes.length - 1] : nomes[0];
+  return juntarNomes(nomes, "ou");
 }
 
 // troca o nome no texto colado (em todas as linhas da carta) e lê a lista de novo
@@ -269,7 +268,7 @@ function imagemDaCarta(L, i, lojaUrl) {
 }
 
 function nomeNaLista(L, c, i, lojaUrl = "") {
-  const liga = c.liga ? `<button class="abrir liga" data-abrir="${esc(c.liga)}" title="Ver esta carta na LigaMagic, no navegador, para comparar preços">LigaMagic ↗</button>` : "";
+  const liga = botaoLiga(c.liga);
   return `<span class="nome-linha"><span class="qtd">${c.qtd} ×</span> <span class="nome-arte" data-arte="${esc(c.nome)}" data-imagem="${esc(imagemDaCarta(L, i, lojaUrl))}">${esc(c.nome)}</span>${liga}</span>`;
 }
 
@@ -285,7 +284,6 @@ function detalhesOferta(o, curto = false) {
     : `${bandeira(o.bandeira, o.idioma)}<span class="idioma">${esc(o.idioma || "—")}</span>`;
   return `<span class="det-oferta">${idioma}${qualidade(o.qualidade)}${extras.join("")}</span>`;
 }
-const corDaLoja = (l) => (/^#[0-9a-f]{6}$/i.test(l.cor || "") ? l.cor : "#6b7280");
 
 /* ---------------- desenho ---------------- */
 function desenharLista() {
@@ -474,9 +472,8 @@ function vistaPorLoja(L, cs) {
       : '<div class="nota-loja">⚠ Esta loja pediu para ir devagar várias vezes e a busca parou nela: as cartas que faltavam ficaram sem verificar.</div>';
     const corpo = tem.length ? `<table class="tabela-loja"><tbody>${linhas}</tbody></table>` : '<div class="nota-loja">Nenhuma carta da lista nesta loja (até agora).</div>';
     const faltaTxt = faltam.length ? `<div class="faltam">Faltam aqui: ${faltam.map(({ c, cc }) => esc(`${cc.estado === "parcial" ? c.qtd - cc.leva : c.qtd} ${c.nome}`)).join(", ")}</div>` : "";
-    const logo = /^https:\/\/[^\s"'<>]+\.(jpg|jpeg|png|gif|webp|svg)$/i.test(l.logo || "") ? `<img class="logo" src="${esc(l.logo)}" alt="" onerror="this.remove()">` : "";
-    const cor = corDaLoja(l), cor2 = /^#[0-9a-f]{6}$/i.test(l.cor2 || "") ? l.cor2 : cor;
-    return `<div class="cartao loja-lista${tem.length ? "" : " apagada"}" style="--cor-loja:${cor};--cor-loja2:${cor2}">
+    const { logo, estilo } = visualDaLoja(l);
+    return `<div class="cartao loja-lista${tem.length ? "" : " apagada"}" style="${estilo}">
       <div class="cab">${logo}<span class="nome">${esc(l.nome)}</span><span class="pedido">nº ${k + 1}</span>
         <span class="status st-found">${plural(tem.length, "carta", "cartas")} · <b>${dinheiro(custo)}</b></span>
         ${urls.length ? `<button class="abrir" data-abrir-todas="${esc(l.url)}" title="Abre a página de cada carta desta loja no navegador">Abrir todas (${urls.length}) ↗</button>` : ""}
@@ -590,9 +587,8 @@ function vistaCarrinho(L, cs) {
         <td><button class="abrir" data-abrir="${esc(partes[0].url)}" title="Abrir a página da carta nesta loja">Abrir ↗</button></td></tr>`;
     }).join("");
     const freteLoja = l.padrao ? '<span class="cr-gratis" title="Loja da parceria">frete grátis</span>' : frete ? `<span class="cr-det">+ frete ${dinheiro(frete)}</span>` : "";
-    const logo = /^https:\/\/[^\s"'<>]+\.(jpg|jpeg|png|gif|webp|svg)$/i.test(l.logo || "") ? `<img class="logo" src="${esc(l.logo)}" alt="" onerror="this.remove()">` : "";
-    const cor = corDaLoja(l), cor2 = /^#[0-9a-f]{6}$/i.test(l.cor2 || "") ? l.cor2 : cor;
-    return `<div class="cartao loja-lista" style="--cor-loja:${cor};--cor-loja2:${cor2}">
+    const { logo, estilo } = visualDaLoja(l);
+    return `<div class="cartao loja-lista" style="${estilo}">
       <div class="cab">${logo}<span class="nome">${esc(l.nome)}</span><span class="pedido">nº ${k + 1}</span>
         <span class="status st-found">${plural(linhas.length, "carta", "cartas")} · <b>${dinheiro(custo)}</b></span>${freteLoja}
         <button class="abrir" data-abrir-carrinho="${esc(l.url)}" title="Abre no navegador a página de cada carta que o carrinho leva desta loja">Abrir todas (${urls.length}) ↗</button>
@@ -653,6 +649,21 @@ async function copiarTexto(texto) {
   return ok;
 }
 
+// copia e mostra no próprio botão se deu certo; depois de um tempo, o botão volta ao texto de antes
+function copiarNoBotao(botao, texto, copiado, volta, ms = 2500) {
+  copiarTexto(texto).then((ok) => {
+    botao.textContent = ok ? copiado : "Não consegui copiar";
+    setTimeout(() => { if (botao.isConnected) botao.textContent = volta; }, ms);
+  });
+}
+
+// abre as páginas no navegador; com mais de 10, pergunta antes
+async function abrirVarias(urls) {
+  if (urls.length > 10 && !(await perguntar(`Abrir ${urls.length} páginas?`,
+    "Cada carta abre numa aba nova do navegador.", "Abrir todas"))) return;
+  api().abrir(urls);
+}
+
 function abrirCartaDaLista(i) {
   const L = tela.lista;
   if (tela.pendentes) { avisar("Espere a lista terminar (ou cancele a busca) para abrir uma carta."); return; }
@@ -709,11 +720,7 @@ function cliqueNaLista(e) {
   const queFaltaBtn = e.target.closest("[data-copiar-que-falta]");
   if (queFaltaBtn) {
     const texto = queFalta(L).map((c) => `${c.qtd} ${c.nome}`).join("\n");
-    const antes = queFaltaBtn.textContent;
-    copiarTexto(texto).then((ok) => {
-      queFaltaBtn.textContent = ok ? "✓ Copiado! Cole nas anotações ou em 📝 Lista" : "Não consegui copiar";
-      setTimeout(() => { if (queFaltaBtn.isConnected) queFaltaBtn.textContent = antes; }, 2500);
-    });
+    copiarNoBotao(queFaltaBtn, texto, "✓ Copiado! Cole nas anotações ou em 📝 Lista", queFaltaBtn.textContent);
     return true;
   }
   const tirar = e.target.closest("[data-tirar-loja]");
@@ -722,40 +729,24 @@ function cliqueNaLista(e) {
   if (devolver) { const f = { ...(L.fora || {}) }; delete f[devolver.dataset.devolverLoja]; L.fora = f; desenhar(); return true; }
   const doCarrinho = e.target.closest("[data-abrir-carrinho]");
   if (doCarrinho) {
-    const urls = ultimoCarrinho.urls[doCarrinho.dataset.abrirCarrinho] || [];
-    (async () => {
-      if (urls.length > 10 && !(await perguntar(`Abrir ${urls.length} páginas?`,
-        "Cada carta abre numa aba nova do navegador.", "Abrir todas"))) return;
-      api().abrir(urls);
-    })();
+    abrirVarias(ultimoCarrinho.urls[doCarrinho.dataset.abrirCarrinho] || []);
     return true;
   }
   const copiarCarrinho = e.target.closest("[data-copiar-carrinho]");
   if (copiarCarrinho) {
-    copiarTexto(ultimoCarrinho.faltam).then((ok) => {
-      copiarCarrinho.textContent = ok ? "✓ Copiado! Cole nas suas anotações" : "Não consegui copiar";
-      setTimeout(() => { if (copiarCarrinho.isConnected) copiarCarrinho.textContent = "📋 Copiar lista de faltantes"; }, 2500);
-    });
+    copiarNoBotao(copiarCarrinho, ultimoCarrinho.faltam, "✓ Copiado! Cole nas suas anotações", "📋 Copiar lista de faltantes");
     return true;
   }
   const todas = e.target.closest("[data-abrir-todas]");
   if (todas) {
     const cs = contas();
-    const urls = [...new Set(L.cartas.flatMap((_, i) => cs[i][todas.dataset.abrirTodas].urls || []))];
-    (async () => {
-      if (urls.length > 10 && !(await perguntar(`Abrir ${urls.length} páginas?`,
-        "Cada carta abre numa aba nova do navegador.", "Abrir todas"))) return;
-      api().abrir(urls);
-    })();
+    abrirVarias([...new Set(L.cartas.flatMap((_, i) => cs[i][todas.dataset.abrirTodas].urls || []))]);
     return true;
   }
   const faltando = e.target.closest("[data-copiar-faltando]");
   if (faltando) {
     const texto = cartasFaltando(L, contas()).map((c) => `${c.qtd} ${c.nome}`).join("\n");
-    copiarTexto(texto).then((ok) => {
-      faltando.textContent = ok ? "✓ Copiado! Cole nas suas anotações" : "Não consegui copiar";
-      setTimeout(() => { if (faltando.isConnected) faltando.textContent = "📋 Copiar lista de faltantes"; }, 2500);
-    });
+    copiarNoBotao(faltando, texto, "✓ Copiado! Cole nas suas anotações", "📋 Copiar lista de faltantes");
     return true;
   }
   const copiar = e.target.closest("[data-copiar-falta]");
@@ -766,10 +757,7 @@ function cliqueNaLista(e) {
       if (cc.estado === "completa" || cc.estado === "pendente") return "";
       return `${cc.estado === "parcial" ? c.qtd - cc.leva : c.qtd} ${c.nome}`;
     }).filter(Boolean).join("\n");
-    copiarTexto(texto).then((ok) => {
-      copiar.textContent = ok ? "✓ Copiado" : "Não consegui copiar";
-      setTimeout(() => { if (copiar.isConnected) copiar.textContent = "Copiar o que falta"; }, 1800);
-    });
+    copiarNoBotao(copiar, texto, "✓ Copiado", "Copiar o que falta", 1800);
     return true;
   }
   const cel = e.target.closest("[data-abrir-cel]");
