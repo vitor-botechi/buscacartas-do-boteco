@@ -18,6 +18,7 @@ import time
 from buscador import rede
 from buscador.config import (
     LISTA_FATOR_NAVEGADOR,
+    LISTA_NAVEGADOR_A_PARTIR,
     LISTA_ESPERA_PEDIDO,
     LISTA_ESQUECER,
     LISTA_ITENS_POR_CARTA,
@@ -477,6 +478,9 @@ def buscar_na_loja(loja, cartas, nomes, parar, postar, dormir=None, freio=None, 
 
     fila = list(range(len(cartas)) if indices is None else indices)
     lugar = {j: n for n, j in enumerate(fila)}  # ordem da lista, para a carta desmarcada voltar ao lugar
+    if len(fila) >= LISTA_NAVEGADOR_A_PARTIR:
+        # pelo pedido simples, a loja pediria a verificação depois de ~6 pedidos: vai pelo navegador desde já
+        rede.ir_pelo_navegador(loja)
     k = 0
     como = "cancelada"
     try:

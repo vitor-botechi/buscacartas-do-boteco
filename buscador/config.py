@@ -71,6 +71,11 @@ LISTA_ESPERA_PEDIDO = 90
 # a verificação de novo. Pausa era multiplicada por 2. Com LISTA_PAUSA = 6 (30/11/2026), o ritmo pelo
 # navegador já é o que funcionou no teste (6 a 9 s): não multiplica mais.
 LISTA_FATOR_NAVEGADOR = 1
+# Lista com pelo menos tantas cartas a buscar numa loja vai pelo navegador do programa desde o 1º pedido
+# (pedido do dono, 06/12/2026). Pelo pedido simples, as lojas pediam a verificação entre o 5º e o 8º pedido
+# (testes de 30/11 e 02/12/2026), e a lista trocava para o navegador no meio, com a janela aparecendo no
+# meio da busca. Listas curtas terminam antes disso e seguem pelo pedido simples, mais rápido.
+LISTA_NAVEGADOR_A_PARTIR = 6
 
 HEADERS = {
     "User-Agent": (

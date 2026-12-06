@@ -45,6 +45,7 @@ from buscador.rede import HAS_SCRAPING, fetch_product, fetch_store_look, safe_se
 from buscador.registro import Registro
 from buscador.scryfall import card_art, forget_art, matches_exact, resolve_names
 from buscador.texto import clean_card_name, frente, norm
+from buscador.web import navegador as janela_do_navegador
 from buscador.web import serializar
 
 
@@ -457,11 +458,18 @@ class Ponte:
             avisou = []
 
             def verificando():  # a loja pediu a verificação: a página marca a loja com 🛡 (uma vez)
-                if not avisou:
+                # a loja mandada pelo navegador desde o começo (lista longa) não pediu nada: o 🛡 e a
+                # explicação da janela só vêm quando a verificação aparece (mostrou_verificacao)
+                if not avisou and rede.pediu_verificacao(loja):
                     avisou.append(1)
                     postar("listaverifica", {})
 
+            def mostrou_verificacao():  # a janela apareceu com a verificação: a página explica (cada vez)
+                avisou.append(1)
+                postar("listaverifica", {})
+
             rede.ao_usar_navegador(verificando)
+            janela_do_navegador.ao_mostrar_verificacao(mostrou_verificacao)
             try:
                 with self._lock:
                     freio = self._freios.setdefault(loja["url"], lista.Freio())
@@ -473,6 +481,7 @@ class Ponte:
                 postar("listadesiste", {"de": -1, "msg": f"{type(e).__name__}: {e}"[:120]})
             finally:
                 rede.ao_usar_navegador(None)
+                janela_do_navegador.ao_mostrar_verificacao(None)
 
         def comecar(buscar):
             # buscar: {url da loja: [posições das cartas a buscar]}; loja que não aparece busca todas
