@@ -93,6 +93,7 @@ def safe_search(store, card, max_pages=MAX_PAGES):
 # navegador do programa (o pedido simples só repetiria a verificação).
 _navegador = None
 _pelo_navegador = set()
+_pediram = set()  # lojas que pediram a verificação num pedido simples (as outras foram mandadas antes)
 _local = threading.local()
 
 
@@ -102,6 +103,7 @@ def usar_navegador(navegador, sempre=False):
     global _navegador, _sempre
     _navegador, _sempre = navegador, sempre
     _pelo_navegador.clear()
+    _pediram.clear()
 
 
 _sempre = False
@@ -110,6 +112,26 @@ _sempre = False
 def pelo_navegador(store):
     """A loja está sendo lida pelo navegador do programa (pediu a verificação nesta sessão)?"""
     return _navegador is not None and (_sempre or host_key(store["url"]) in _pelo_navegador)
+
+
+def ir_pelo_navegador(store):
+    """Manda a loja pelo navegador do programa desde já, sem esperar que ela peça a verificação (busca de
+    lista longa: pelo pedido simples, a verificação vem depois de ~6 pedidos). Vale até o fim da sessão,
+    como para a loja que pediu. False se o navegador do programa não está ligado."""
+    if _navegador is None:
+        return False
+    host = host_key(store["url"])
+    if host not in _pelo_navegador:
+        _pelo_navegador.add(host)
+        anotar = getattr(_navegador, "anotar", None)
+        if anotar:
+            anotar(f"[{store.get('name', '')}] lista longa: vai pelo navegador desde o 1º pedido")
+    return True
+
+
+def pediu_verificacao(store):
+    """A loja pediu a verificação do site num pedido simples (e não foi mandada antes pelo programa)?"""
+    return host_key(store["url"]) in _pediram
 
 
 def ao_usar_navegador(funcao):
@@ -138,6 +160,7 @@ def get(store, url):
         if anotar:
             anotar(f"[{store.get('name', '')}] pediu a verificação (HTTP {r.status_code}): vai pelo navegador")
         _pelo_navegador.add(host)
+        _pediram.add(host)
         return _pelo_nav(nav, store, url)
     return r
 

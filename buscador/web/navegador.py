@@ -60,6 +60,15 @@ def _resumo(estado, erro=""):
                       f"título \"{str(estado.get('titulo') or '')[:60]}\""])
 
 
+_local = threading.local()
+
+
+def ao_mostrar_verificacao(funcao):
+    """Nesta thread, chama funcao() quando a janela aparecer com a verificação do site (None desliga): a
+    busca de lista marca a loja com 🛡 e explica a janela. A leitura roda na thread de quem pediu a página."""
+    _local.ao_mostrar = funcao
+
+
 def _host(url):
     return url.split("/")[2].lower() if "//" in url else url.lower()
 
@@ -195,6 +204,12 @@ class NavegadorDaLoja:
             janela.show() if sim else janela.hide()
         except Exception:  # noqa: BLE001
             pass
+        avisar = getattr(_local, "ao_mostrar", None) if sim else None
+        if avisar:
+            try:
+                avisar()
+            except Exception:  # noqa: BLE001 (o aviso à página não pode parar a leitura)
+                pass
 
     # ---- leitura ---------------------------------------------------------------------------------
     def obter(self, url, loja="", prioridade=1):
