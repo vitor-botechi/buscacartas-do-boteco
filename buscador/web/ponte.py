@@ -84,6 +84,14 @@ def primeira_linha_limpa(texto):
 FRETE_MAX = 500  # reais: o carrinho da lista só usa o frete para comparar lojas
 
 
+def liga_da_busca(carta):
+    """Endereço da carta buscada na LigaMagic, para o botão "LigaMagic ↗" do resumo quando nenhuma loja
+    tem a carta. Usa o nome em inglês da base ('Raio' -> 'Lightning Bolt'), sem consulta; se o nome não
+    está na base ou é de mais de uma carta ('Sorte Inesperada'), vai o texto buscado, e a LigaMagic procura."""
+    ingles = nomes.BASE.ingles_de(carta)
+    return liga_card_url(ingles[0] if len(ingles) == 1 else carta)
+
+
 class Ponte:
     def __init__(self, janela=None):
         self._janela = janela
@@ -379,7 +387,7 @@ class Ponte:
         else:
             nomes_prontos.set()
         threading.Thread(target=trabalho, daemon=True).start()
-        return {"sid": sid, "carta": carta,
+        return {"sid": sid, "carta": carta, "liga": liga_da_busca(carta),
                 "lojas": [{**serializar.aparencia(s), "nome": s["name"], "url": s["url"],
                            "url_busca": build_search_url(s["url"], carta)}
                           for s in lojas]}

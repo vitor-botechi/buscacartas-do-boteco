@@ -40,7 +40,7 @@ Dá para rever quando quiser.
 - **Ordenar as edições:** clique no título de uma coluna (Estado, Unid., Extras, Preço...) para ordenar; outro clique inverte, e o terceiro volta ao normal (do menor para o maior preço).
 - **Etiquetas:** Foil, promoção, pré-venda com data de envio, observação da loja e fotos do item.
 - **Colar nome:** copiou o nome em outro lugar? Volte para a janela e aperte **Enter** duas vezes: o primeiro cola, o segundo busca. O botão direito nos campos também tem **Colar** (e Recortar, Copiar, Selecionar tudo).
-- **LigaMagic:** o botão **LigaMagic ↗** abre a carta na LigaMagic, no seu navegador, para comparar os preços.
+- **LigaMagic:** o botão **LigaMagic ↗** abre a carta na LigaMagic, no seu navegador, para comparar os preços. Se nenhuma loja tem a carta, ele aparece no rodapé, ao lado do resultado.
 - **Apenas nome exato:** mostra só a carta com aquele nome, em português ou inglês, sem as parecidas.
 - **Carregar todos os preços:** quando a loja tem muitos resultados, mostra o menor preço de cada um.
 - **Adicionar loja:** cole o link de outra loja que use o mesmo sistema (o da LigaMagic).

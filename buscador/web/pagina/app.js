@@ -48,7 +48,7 @@ let idiomaNome = "pt";  // nome da carta em destaque: "pt" (como a loja escreve)
 
 function novaTela() {
   return {
-    sid: 0, carta: "", exato: false, nomes: null, nomesOk: true, tempo: Date.now(),
+    sid: 0, carta: "", liga: "", exato: false, nomes: null, nomesOk: true, tempo: Date.now(),
     inicio: Date.now(), duracao: 0,  // quanto a busca levou até terminar (segundos; 0 = não terminou)
     verificadas: [],  // lojas que pediram a verificação de segurança do site (url)
     ordem: [], res: {}, pendentes: 0, lojasTotal: 0, lojasFeitas: 0,
@@ -212,6 +212,14 @@ function avisarLinhas(linhas) {
       n.textContent = l.contagem;
       div.append(n, " s.");
     }
+    if (l.liga) {  // nenhuma loja tem a carta: "LigaMagic ↗" abre a carta lá, no navegador
+      const b = document.createElement("button");
+      b.className = "abrir liga";
+      b.dataset.abrir = l.liga;
+      b.title = "Ver esta carta na LigaMagic, no navegador, para comparar preços";
+      b.textContent = "LigaMagic ↗";
+      div.append(" ", b);
+    }
     return div;
   }));
 }
@@ -264,6 +272,10 @@ document.addEventListener("keydown", (e) => {
   else if (e.key === "Escape" && !$("modal").hidden) fecharModal();
   else if (e.key === "Escape" && !$("janela-lista").hidden) fecharJanelaLista();
 });
+$("resumo").addEventListener("click", (e) => {
+  const b = e.target.closest(".abrir");
+  if (b) abrirUmaVez(b.dataset.abrir);
+});
 $("abrir-achadas").onclick = () => {
   const urls = tela.ordem.map((u) => tela.res[u]).filter((r) => r && (temCarta(r) || ["blocked", "unknown", "error"].includes(r.status)))
     .map((r) => r.url_busca);
@@ -297,6 +309,7 @@ async function buscar(semHistorico = false) {
   tela = novaTela();
   tela.sid = r.sid;
   tela.carta = r.carta;
+  tela.liga = r.liga || "";  // "LigaMagic ↗" no resumo, quando nenhuma loja tem a carta
   tela.exato = $("exato").checked;
   tela.lojasTotal = tela.pendentes = r.lojas.length;
   for (const l of r.lojas) {
@@ -668,7 +681,7 @@ function resumir() {
   principal += tela.exato && tela.nomes ? " (nome exato)." : ".";
   const seg = (Date.now() - tela.tempo) / 1000;
   if (seg >= 120) principal += ` 🕒 Resultados ${idade(seg)}.`;
-  linhas.push({ texto: principal, tipo: "principal" });
+  linhas.push({ texto: principal, tipo: "principal", liga: ok ? "" : tela.liga });
   // 2) avisos, cada um na sua linha
   const espera = segundosDePausa();
   if (espera) {
