@@ -51,7 +51,7 @@ Dá para rever quando quiser.
 
 ![Arte da carta ao parar o mouse no nome da edição](docs/imagens/arte-da-carta.png)
 
-![Busca de uma lista: o preço de cada carta em cada loja, com o total de cada loja](docs/imagens/lista.png)
+![Busca de uma lista: o preço de cada carta em cada loja, com o total de cada loja e as cartas já compradas marcadas](docs/imagens/lista.png)
 
 ### Atalhos
 
