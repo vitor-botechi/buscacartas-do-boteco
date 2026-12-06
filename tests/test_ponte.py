@@ -103,6 +103,15 @@ def test_adicionar_e_remover_loja(ponte):
     assert len(ponte.remover_loja("https://www.overrun.com.br")) == len(lojas)  # loja padrão não sai
 
 
+def test_texto_copiado_vem_inteiro(ponte, monkeypatch):
+    # o "Colar" do botão direito cola tudo (a lista colada tem várias linhas), sem limpar
+    copiado = "4 Lightning Bolt\r\n2 Sol Ring"
+    monkeypatch.setattr(ponte_mod, "ler_area_de_transferencia", lambda: copiado)
+    assert ponte.texto_copiado() == copiado
+    monkeypatch.setattr(ponte_mod, "ler_area_de_transferencia", lambda: None)  # fora do Windows
+    assert ponte.texto_copiado() is None
+
+
 def test_auto_limite_fica_entre_0_e_10(ponte):
     assert ponte.salvar_auto_limite("99") == 10
     assert ponte.salvar_auto_limite("x") == 5

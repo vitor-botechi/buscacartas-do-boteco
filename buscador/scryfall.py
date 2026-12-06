@@ -195,16 +195,29 @@ def add_names(names, text):
             names.add(part.strip())
 
 
+def _faces(nome):
+    return [f.strip() for f in nome.split("//") if f.strip()]
+
+
 def matches_exact(item_name, names):
+    from buscador.nomes import BASE
+
     base = norm(strip_suffix(item_name))
-    parts = [p.strip() for p in re.split(r"/+", base) if p.strip()]  # "Nome PT / Nome EN" ou "A // B"
-    if not (base in names or any(p in names for p in parts)):
+    # "Nome PT / Nome EN": cada lado é um nome. "A // B" é UMA carta (duas faces, aventura...), e uma
+    # face só vale se não for, sozinha, outra carta: "Emeritus of Conflict // Lightning Bolt" não é o
+    # Lightning Bolt. Pelo mesmo motivo, buscando "Emeritus of Conflict", a face "Lightning Bolt" que
+    # veio nos nomes aceitos não vale sozinha: o Lightning Bolt comum é outra carta.
+    outras = {f for n in names if "//" in n for f in _faces(n) if BASE.carta_sozinha(f)}
+    aceitos = set(names) - outras
+    lados = [p.strip() for p in re.split(r"(?<!/)/(?!/)", base) if p.strip()]
+    if not (base in aceitos or any(
+            lado in aceitos or any(f in aceitos and not BASE.carta_sozinha(f) for f in _faces(lado))
+            for lado in lados)):
         return False
     # Entre parênteses costuma vir a edição ou o acabamento ("(#266)", "(Foil)"), mas também o nome de
     # OUTRA carta com o mesmo nome em português: Windfall e Unexpected Windfall são as duas "Sorte
     # Inesperada", e a loja escreve "Sorte Inesperada (Unexpected Windfall)". Nome de carta que não é
     # um dos nomes aceitos: é outra carta.
-    from buscador.nomes import BASE
     return not any(norm(s) not in names and BASE.eh_carta(s) for s in suffixes(item_name))
 
 

@@ -42,6 +42,32 @@ def test_nome_exato_nao_aceita_outra_carta_entre_parenteses():
     assert not matches_exact("Sorte Inesperada (Unexpected Windfall) / Unexpected Windfall", nomes_aceitos)
 
 
+def test_nome_exato_face_que_e_outra_carta(monkeypatch):
+    # "Emeritus of Conflict // Lightning Bolt" é outra carta: a face de trás tem o nome do Lightning Bolt
+    b = Base(caminho_local="nao-usado.json", cartas=CARTAS + [
+        ["Emeritus of Conflict // Lightning Bolt", "11110000-0000-0000-0000-000000000010", []]])
+    monkeypatch.setattr(nomes, "BASE", b)
+    bolt = {"lightning bolt", "raio", "relampago"}
+    assert matches_exact("Raio / Lightning Bolt", bolt)
+    assert not matches_exact("Emeritus of Conflict // Lightning Bolt", bolt)
+    assert not matches_exact("Emeritus of Conflict // Lightning Bolt (#123)", bolt)
+    # buscando o Emeritus: a carta dele sim, o Lightning Bolt comum não
+    emeritus = {"emeritus of conflict // lightning bolt", "emeritus of conflict", "lightning bolt"}
+    assert matches_exact("Emeritus of Conflict // Lightning Bolt", emeritus)
+    assert matches_exact("Emeritus of Conflict", emeritus)
+    assert not matches_exact("Lightning Bolt", emeritus)
+    assert not matches_exact("Raio / Lightning Bolt", emeritus)
+    # face que não é carta sozinha continua valendo (duas faces de verdade)
+    delver = {"delver of secrets // insectile aberration", "delver of secrets", "insectile aberration",
+              "sondador de segredos // aberracao insetoide", "sondador de segredos"}
+    assert matches_exact("Sondador de Segredos // Aberração Insetoide / Delver of Secrets // Insectile Aberration",
+                         delver)
+    assert matches_exact("Delver of Secrets", delver)
+    assert matches_exact("Insectile Aberration", delver)
+    assert b.carta_sozinha("Raio") and b.carta_sozinha("lightning bolt")
+    assert not b.carta_sozinha("Emeritus of Conflict") and not b.carta_sozinha("Delver of Secrets")
+
+
 def test_nome_exato_continua_aceitando_detalhes_entre_parenteses():
     assert matches_exact("Anel Solar (Human)", {"sol ring", "anel solar"})
     assert matches_exact("Ilha (#266) (Foil)", {"island", "ilha"})

@@ -251,6 +251,10 @@ class Ponte:
         texto = ler_area_de_transferencia()
         return None if texto is None else primeira_linha_limpa(texto)
 
+    def texto_copiado(self):
+        """Todo o texto copiado, para o "Colar" do botão direito (menu.js). None = a página tenta ler."""
+        return ler_area_de_transferencia()
+
     def limpar_nome(self, texto):
         return primeira_linha_limpa(texto)
 

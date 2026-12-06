@@ -449,6 +449,16 @@ aside.lousa { display: flex; flex-direction: column; width: 246px; padding: 22px
 .tabela-lista th:hover { text-decoration: none; color: var(--cinza); }
 .tabela-lista th.th-loja { color: var(--texto); font-weight: 600; border-top: 4px solid var(--cor-loja); }
 /* o cabeçalho com o nome das lojas fica preso no alto ao rolar a lista: não precisa decorar qual coluna é cada loja */
+/* menu do botão direito (menu.js) */
+.menu-texto { position: fixed; z-index: 100; min-width: 190px; padding: 4px; background: var(--papel);
+  border: 1px solid #d9cfb8; border-radius: 8px; box-shadow: 0 8px 22px rgba(0, 0, 0, .2); }
+.menu-texto button { display: flex; justify-content: space-between; align-items: center; gap: 18px; width: 100%;
+  padding: 6px 10px; border: 0; border-radius: 5px; background: none; color: var(--texto); font: inherit;
+  font-size: 13px; text-align: left; cursor: pointer; }
+.menu-texto button:hover:not(:disabled) { background: var(--creme); }
+.menu-texto button:disabled { color: #b9b1a0; cursor: default; }
+.menu-texto kbd { color: var(--cinza); font: inherit; font-size: 12px; }
+.menu-texto button:disabled kbd { color: inherit; }
 .tabela-lista thead th { position: sticky; top: 0; z-index: 2; background: var(--papel); box-shadow: 0 1px 0 #e6dcc6; }
 .tabela-lista td { padding: 5px 10px; border-top: 1px solid var(--pauta); vertical-align: middle; }
 .carta-lista { cursor: pointer; }

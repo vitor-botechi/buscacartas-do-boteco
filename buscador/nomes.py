@@ -121,18 +121,21 @@ class Base:
             self._indexar()
 
     def _indexar(self):
-        linhas, conhecidos, em_ingles = [], set(), {}
+        linhas, conhecidos, em_ingles, inteiros = [], set(), {}, set()
         for en, (_, pts) in self.cartas.items():
             for nome, pt in [(en, None)] + [(p, p) for p in pts]:
                 n = norm(nome)
                 linhas.append((" " + _palavras(n), n, en, pt))
                 conhecidos.add(n)
+                if "//" not in n:
+                    inteiros.add(n)
                 faces = [parte.strip() for parte in n.split("//") if parte.strip()]
                 conhecidos.update(faces)
                 if pt:  # nome em português (e cada face dele) -> nomes em inglês
                     for chave in {n, *faces[:1]}:
                         em_ingles.setdefault(chave, set()).add(en)
         self._linhas, self._conhecidos = linhas, frozenset(conhecidos)
+        self._inteiros = frozenset(inteiros)
         self._em_ingles = em_ingles
         self._quis = {}  # quis_dizer já calculados (a lista colada é lida de novo a cada tecla)
 
@@ -141,6 +144,12 @@ class Base:
         """O texto é o nome de uma carta (inglês ou português, ou uma face)?"""
         self.carregar()
         return norm(texto or "") in self._conhecidos
+
+    def carta_sozinha(self, texto):
+        """O texto é o nome inteiro de uma carta de uma face só (inglês ou português)? "Lightning Bolt"
+        sim; "Emeritus of Conflict" não (é só a frente de "Emeritus of Conflict // Lightning Bolt")."""
+        self.carregar()
+        return norm(texto or "") in self._inteiros
 
     def nome_em_ingles(self, nome_item, preferidos=()):
         """Nome em inglês para mostrar ao lado do nome que a loja escreveu em português:
