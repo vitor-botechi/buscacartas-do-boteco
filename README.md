@@ -45,7 +45,7 @@ Dá para rever quando quiser.
 - **Carregar todos os preços:** quando a loja tem muitos resultados, mostra o menor preço de cada um.
 - **Adicionar loja:** cole o link de outra loja que use o mesmo sistema (o da LigaMagic).
 - **Voltar e Avançar** entre as buscas, e **Recolher tudo** para ver só o resumo.
-- **Verificação de segurança:** dependendo da sua conexão, o site de uma loja pode pedir uma verificação (Cloudflare). Uma janela da loja aparece sozinha e quase sempre some em poucos segundos; se ela pedir, marque **Confirme que é humano**. Essa loja aparece com 🛡 e demora um pouco mais. Sem a confirmação, ela fica de fora da busca.
+- **Verificação de segurança:** dependendo da sua conexão, o site de uma loja pode pedir uma verificação (Cloudflare). Uma janela da loja aparece sozinha e quase sempre some em poucos segundos; se ela pedir, marque **Confirme que é humano**. Essa loja aparece com 🛡 e demora um pouco mais. Sem a confirmação, ela fica de fora da busca. Numa lista de 6 cartas ou mais, o programa já começa lendo as lojas por essa janela: se a verificação vier, ela aparece logo no começo, e não no meio da busca.
 
 ![Sugestões enquanto digita: nome em português e em inglês, com a imagem da carta](docs/imagens/sugestoes.png)
 

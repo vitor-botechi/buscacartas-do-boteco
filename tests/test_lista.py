@@ -460,3 +460,14 @@ def test_nomes_so_consulta_as_cartas_pedidas():
     nomes = Nomes(["A", "B"], lambda c: consultadas.append(c) or ({c.lower() + "!"}, True), threading.Event())
     nomes.trabalhar(precisa={1})
     assert consultadas == ["B"] and nomes.de(0) == {"a"} and nomes.de(1) == {"b!"}
+
+
+def test_lista_longa_vai_pelo_navegador_desde_o_comeco(monkeypatch):
+    from buscador.config import LISTA_NAVEGADOR_A_PARTIR
+    mandadas = []
+    monkeypatch.setattr(lista.rede, "ir_pelo_navegador", lambda loja: mandadas.append(loja["name"]) or True)
+    LojaFalsa(monkeypatch)
+    rodar([f"Carta {n}" for n in range(LISTA_NAVEGADOR_A_PARTIR - 1)])
+    assert mandadas == []  # lista curta: pelo pedido simples
+    rodar([f"Carta {n}" for n in range(LISTA_NAVEGADOR_A_PARTIR)])
+    assert mandadas == [LOJA["name"]]

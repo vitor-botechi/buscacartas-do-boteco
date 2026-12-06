@@ -366,3 +366,36 @@ def test_lista_vai_mais_devagar_na_loja_lida_pelo_navegador(com_navegador):
     assert lista._pausa(3.0, LOJA) < 3.0 * 1.5 + 0.001  # ainda pelo pedido simples
     rede.get(LOJA, "https://www.loja.example/1")  # pediu a verificação: passa a ir pelo navegador
     assert lista._pausa(3.0, LOJA) >= 3.0 * LISTA_FATOR_NAVEGADOR
+
+
+# ---- lista longa: pelo navegador desde o 1º pedido -------------------------------------------------
+
+def test_loja_mandada_antes_vai_pelo_navegador_sem_pedido_simples(com_navegador):
+    nav, pedidos = com_navegador
+    assert rede.ir_pelo_navegador(LOJA) is True
+    rede.get(LOJA, "https://www.loja.example/1")
+    assert pedidos == [] and nav.pedidos == ["https://www.loja.example/1"]
+    assert nav.notas == ["[Loja Teste] lista longa: vai pelo navegador desde o 1º pedido"]
+    assert not rede.pediu_verificacao(LOJA)  # foi mandada: a loja não pediu nada
+
+
+def test_loja_que_pediu_a_verificacao_fica_anotada(com_navegador):
+    rede.get(LOJA, "https://www.loja.example/1")
+    assert rede.pediu_verificacao(LOJA)
+
+
+def test_sem_navegador_ligado_nao_manda_a_loja():
+    rede.usar_navegador(None)
+    assert rede.ir_pelo_navegador(LOJA) is False and not rede.pelo_navegador(LOJA)
+
+
+def test_avisa_quando_a_janela_aparece_com_a_verificacao():
+    avisos = []
+    nav_mod.ao_mostrar_verificacao(lambda: avisos.append(1))
+    try:
+        nav, _ = navegador_com(JanelaFalsa([CARREGANDO, VERIFICANDO, PRONTA]))
+        nav.obter("https://www.loja.example/?busca=x", "Loja Teste")
+        nav.obter("https://www.loja.example/?busca=y", "Loja Teste")  # sem verificação: sem aviso
+    finally:
+        nav_mod.ao_mostrar_verificacao(None)
+    assert avisos == [1]
