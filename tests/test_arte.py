@@ -79,6 +79,29 @@ def test_nome_so_em_portugues(scry):
     assert scryfall.card_art("Elfos de Llanowar", "") == "https://cards.scryfall.io/elfos.jpg"
 
 
+def test_nome_em_portugues_usa_a_base_de_nomes(scry, monkeypatch):
+    # "Raio" no fuzzy do Scryfall dava outra carta (Samurai of the Pale Curtain): a base já sabe o inglês
+    from buscador import nomes
+    monkeypatch.setattr(nomes, "BASE", nomes.Base(caminho_local="nao-usado.json", cartas=[
+        ["Lightning Bolt", "11110000-0000-0000-0000-000000000008", ["Raio", "Relâmpago"]]]))
+    pedidos, respostas = scry
+    respostas[("/cards/named", (("fuzzy", "Raio"),))] = Resposta(200, carta("https://cards.scryfall.io/samurai.jpg"))
+    respostas[("/cards/named", (("exact", "Lightning Bolt"),))] = Resposta(200, carta("https://cards.scryfall.io/bolt.jpg"))
+    respostas[("/cards/named", (("exact", "Lightning Bolt"), ("set", "m12")))] = Resposta(200, carta("https://cards.scryfall.io/bolt-m12.jpg"))
+    assert scryfall.card_art("Raio (#401)") == "https://cards.scryfall.io/bolt.jpg"
+    assert scryfall.card_art("Raio", "Magic 2012") == "https://cards.scryfall.io/bolt-m12.jpg"
+    assert all(p.get("fuzzy") != "Raio" for _, p in pedidos)
+
+
+def test_artes_guardadas_com_o_tipo_antigo_sao_apagadas(tmp_path):
+    caminho = tmp_path / "scryfall.json"
+    caminho.write_text('{"versao": 1, "artes": {"raio||": [99999999999, "https://x/samurai.jpg"]},'
+                       ' "nomes": {"raio": [99999999999, ["raio"]]}}', encoding="utf-8")
+    m = scryfall.MemoriaEmDisco(str(caminho))
+    assert m.pegar("artes", "raio||") is None and m.pegar(scryfall.ARTE, "raio||") is None
+    assert m.pegar("nomes", "raio") == ["raio"]
+
+
 def test_sem_arte_fica_guardado_mas_falha_de_rede_nao(scry, monkeypatch):
     pedidos, _ = scry
     assert scryfall.card_art("Booster de Coleção", "") == ""
@@ -144,7 +167,7 @@ def test_arte_vem_do_disco_e_pode_ser_esquecida(scry, scryfall_em_disco_de_teste
     n = len(pedidos)
     assert scryfall.card_art("Sol Ring") == "https://cards.scryfall.io/sol.jpg" and len(pedidos) == n
     scryfall.forget_art("Sol Ring")  # a imagem não abriu
-    assert scryfall_em_disco_de_teste.pegar("artes", "sol ring||") is None
+    assert scryfall_em_disco_de_teste.pegar(scryfall.ARTE, "sol ring||") is None
     scryfall.card_art("Sol Ring")
     assert len(pedidos) > n
 

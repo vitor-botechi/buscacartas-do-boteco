@@ -157,6 +157,7 @@ async function buscarLista(cartas, semHistorico = false) {
   atualizarNavegacao();
   desenhar();
   api().comecar_lista(r.sid, reaproveitadas ? buscar : null);  // só agora: os resultados já têm onde chegar
+  if (Object.keys(tela.lista.compradas).length) avisarCompradas(tela.lista);  // marcadas na lista anterior
   return true;
 }
 
@@ -314,11 +315,18 @@ function botaoQueFalta(L) {
     : '<span class="tudo-comprado">✓ Tudo comprado!</span>';
 }
 
+// com a lista ainda buscando, as compradas vão para o fim da fila de cada loja: as outras vêm primeiro
+function avisarCompradas(L) {
+  if (!tela.pendentes || tela.lista !== L || !(tela.sid >= 0)) return;
+  const posicoes = L.cartas.map((c, i) => (comprada(L, c) ? i : -1)).filter((i) => i >= 0);
+  api().adiar_compradas(tela.sid, posicoes).catch(() => {});
+}
+
 function botaoComprei(L, c, i) {
   const ok = comprada(L, c);
   return `<button class="comprei${ok ? " feito" : ""}" data-comprei="${i}" aria-pressed="${ok}" title="${ok
     ? "Marcada como comprada. Clique para desmarcar"
-    : "Marcar como comprada. Depois, “Copiar o que falta” copia só as cartas que você não marcou"}">✓</button>`;
+    : "Marcar como comprada. Depois, “Copiar o que falta” copia só as cartas que você não marcou. Com a busca ainda rodando, as compradas ficam para o fim"}">✓</button>`;
 }
 
 // cartas que nenhuma loja tem (só depois que a busca termina: antes, ainda podem aparecer)
@@ -694,6 +702,7 @@ function cliqueNaLista(e) {
     const marcadas = { ...(L.compradas || {}) };
     if (marcadas[k]) delete marcadas[k]; else marcadas[k] = true;
     L.compradas = marcadas;
+    avisarCompradas(L);
     desenhar();
     return true;
   }

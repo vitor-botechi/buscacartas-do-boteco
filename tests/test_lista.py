@@ -426,6 +426,25 @@ def test_so_busca_as_cartas_pedidas(monkeypatch):
     assert [(t, d.get("i")) for t, d in eventos] == [("lista", 2), ("listafim", None)]
 
 
+def test_compradas_vao_para_o_fim_da_fila(monkeypatch):
+    """Marcada como comprada (✓) com a lista rodando: a loja busca as outras primeiro."""
+    loja = LojaFalsa(monkeypatch)
+    parar = threading.Event()
+    cartas = ["A", "B", "C", "D"]
+    nomes = Nomes(cartas, lambda c: ({c.lower()}, True), parar)
+    nomes.trabalhar()
+    compradas = [frozenset()]
+
+    def postar(tipo, dados):
+        if tipo == "lista" and dados["i"] == 0:  # depois da 1ª carta, a pessoa marca B e C
+            compradas[0] = frozenset({1, 2})
+        if tipo == "lista" and dados["i"] == 3:  # e desmarca C: ela volta antes de B
+            compradas[0] = frozenset({1})
+
+    buscar_na_loja(LOJA, cartas, nomes, parar, postar, dormir=lambda s: None, adiadas=lambda: compradas[0])
+    assert [c for _, c in loja.pedidos] == ["A", "D", "C", "B"]
+
+
 def test_nada_a_buscar_termina_logo(monkeypatch):
     loja = LojaFalsa(monkeypatch)
     parar = threading.Event()

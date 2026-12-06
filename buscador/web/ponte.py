@@ -97,6 +97,7 @@ class Ponte:
         self._sid_busca = 0  # busca a que _resultados pertence
         self._bloqueio_em = None  # quando uma loja limitou as requisições nesta busca (time.monotonic)
         self._comecar = None  # (sid, função) da lista preparada, à espera de comecar_lista
+        self._compradas = None  # (sid, [posições das cartas compradas]) da lista: ficam para o fim da fila
         self._registro_lista = Registro("lista.txt")  # ritmo de cada loja na busca de lista (debug/lista.txt)
         self._freios = {}  # url da loja -> lista.Freio: último pedido, pausa e ritmo, de uma lista para outra
 
@@ -432,6 +433,7 @@ class Ponte:
             self._sid_busca = sid
             self._bloqueio_em = None
 
+        compradas = [frozenset()]  # a página troca pela adiar_compradas; cada loja lê antes de cada carta
         nomes_cartas = [c["nome"] for c in limpas]
         nomes = lista.Nomes(nomes_cartas, lambda c: resolve_names(c, urgente=False), ctl.stop)  # sem pressa
 
@@ -461,7 +463,7 @@ class Ponte:
                 freio.nova_lista()
                 medida = lista.Medida(loja, self._registro_lista, freio.agora, freio.ultimo)
                 lista.buscar_na_loja(loja, nomes_cartas, nomes, ctl.stop, postar, freio=freio, indices=indices,
-                                     medida=medida)
+                                     medida=medida, adiadas=lambda: compradas[0])
             except Exception as e:  # noqa: BLE001 - uma loja com erro não derruba as outras
                 postar("listadesiste", {"de": -1, "msg": f"{type(e).__name__}: {e}"[:120]})
             finally:
@@ -489,6 +491,7 @@ class Ponte:
 
         with self._lock:
             self._comecar = (sid, comecar)
+            self._compradas = (sid, compradas)
         return {"sid": sid, "cartas": limpas,
                 "lojas": [{**serializar.aparencia(s), "nome": s["name"], "url": s["url"]} for s in lojas]}
 
@@ -502,6 +505,16 @@ class Ponte:
             if not pronta or pronta[0] != sid or sid != self._sid:
                 return False
         pronta[1](buscar)
+        return True
+
+    def adiar_compradas(self, sid, posicoes):
+        """A pessoa marcou (ou desmarcou) cartas como compradas (✓) com a lista ainda buscando: cada loja
+        deixa essas cartas para o fim e busca primeiro as outras. posicoes: todas as marcadas agora."""
+        with self._lock:
+            atual = self._compradas
+        if not atual or atual[0] != sid or sid != self._sid or not isinstance(posicoes, list):
+            return False
+        atual[1][0] = frozenset(i for i in posicoes if isinstance(i, int) and not isinstance(i, bool))
         return True
 
     def carregar_loja(self, loja_url, item_urls):
