@@ -12,6 +12,7 @@ Regras:
 """
 
 import json
+import random
 import sys
 import threading
 import time
@@ -43,7 +44,7 @@ from buscador.lojas.ligamagic import build_search_url, liga_card_url
 from buscador.rede import HAS_SCRAPING, fetch_product, fetch_store_look, safe_search
 from buscador.registro import Registro
 from buscador.scryfall import card_art, forget_art, matches_exact, resolve_names
-from buscador.texto import clean_card_name, norm
+from buscador.texto import clean_card_name, frente, norm
 from buscador.web import serializar
 
 
@@ -349,6 +350,10 @@ class Ponte:
             rede.ao_usar_navegador(lambda: self._enviar("verificando", sid, loja["url"]))
             try:
                 res = safe_search(loja, carta)
+                if res.status == "none" and frente(carta) and not ctl.stop.is_set():
+                    # carta de duas faces: a loja escreve só a frente; tenta com ela, depois da pausa de sempre
+                    time.sleep(random.uniform(0.8, 1.2))
+                    res = safe_search(loja, frente(carta))
             finally:
                 rede.ao_usar_navegador(None)
             with self._lock:

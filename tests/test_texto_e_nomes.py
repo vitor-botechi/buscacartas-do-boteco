@@ -6,7 +6,7 @@ import pytest
 
 from buscador import armazenamento
 from buscador.scryfall import add_names, matches_exact
-from buscador.texto import clean_card_name, norm, strip_suffix
+from buscador.texto import frente, clean_card_name, norm, strip_suffix
 
 
 def test_clean_card_name_tira_espacos_e_caracteres_invisiveis():
@@ -96,3 +96,9 @@ def test_reconhece_art_card():
     assert is_art_card("Sol Ring - Art Series")
     assert not is_art_card("Thalia, Guardiã de Thraben")
     assert not is_art_card("Heart Card")  # só a expressão inteira
+
+
+def test_frente_da_carta_de_duas_faces():
+    assert frente("Brass's Tunnel-Grinder // Tecutlan, the Searing Rift") == "Brass's Tunnel-Grinder"
+    assert frente("Fire//Ice") == "Fire"
+    assert frente("Sol Ring") == "" and frente("") == "" and frente(None) == ""

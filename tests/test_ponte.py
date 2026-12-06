@@ -180,6 +180,25 @@ def test_buscar_manda_o_resultado_e_os_detalhes_automaticos(ponte, lojas_falsas)
     assert len(lojas_falsas) == 2  # uma página por item, nunca mais
 
 
+def test_carta_de_duas_faces_que_a_loja_escreve_so_com_a_frente(ponte, monkeypatch):
+    # "Tatuzão da Bronze / Brass's Tunnel-Grinder": o nome inteiro "A // B" não acha; a frente acha
+    buscas = []
+
+    def safe_search(store, card):
+        buscas.append(card)
+        if "//" in card:
+            return StoreResult(store, "https://busca/" + card, "none")
+        return StoreResult(store, "https://busca/" + card, "found", [])
+
+    monkeypatch.setattr(ponte_mod, "safe_search", safe_search)
+    monkeypatch.setattr(ponte_mod.random, "uniform", lambda a, b: 0)
+    ponte.buscar("Brass's Tunnel-Grinder // Tecutlan, the Searing Rift", False, 0)
+    ponte._janela.espera(lambda ev: any(e[0] == "result" for e in ev))
+    assert buscas == ["Brass's Tunnel-Grinder // Tecutlan, the Searing Rift", "Brass's Tunnel-Grinder"]
+    _, _, res = next(e for e in ponte._janela.eventos if e[0] == "result")
+    assert res["status"] == "found"
+
+
 def test_limite_zero_desliga_os_detalhes_automaticos(ponte, lojas_falsas):
     ponte.buscar("Sol Ring", False, 0)
     ponte._janela.espera(lambda ev: ev and ev[0][0] == "result")

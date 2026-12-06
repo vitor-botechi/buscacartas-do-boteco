@@ -29,7 +29,7 @@ from buscador.config import (
 )
 from buscador.rede import fetch_product, safe_search
 from buscador.scryfall import matches_exact
-from buscador.texto import clean_card_name, is_art_card, norm
+from buscador.texto import clean_card_name, frente, is_art_card, norm
 
 # ---- leitura da lista ----------------------------------------------------------------------------
 
@@ -388,6 +388,14 @@ def uma_carta(loja, carta, nomes, pausar, medida=None):
     if not ok:
         return parar
     res = safe_search(loja, carta, 1)
+    if res.status == "none" and frente(carta):
+        # carta de duas faces: a loja escreve só a frente; tenta de novo com ela (com a pausa de sempre)
+        medida.pedido(f'busca "{carta}": {situacao_busca(res)}; tenta só a frente')
+        ok, parar = seguir()
+        if not ok:
+            return parar
+        carta = frente(carta)
+        res = safe_search(loja, carta, 1)
     if res.status != "found":
         medida.pedido(f'busca "{carta}": {situacao_busca(res)}')
         return res, res.status == "blocked"
