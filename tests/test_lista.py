@@ -445,6 +445,28 @@ def test_compradas_vao_para_o_fim_da_fila(monkeypatch):
     assert [c for _, c in loja.pedidos] == ["A", "D", "C", "B"]
 
 
+def test_carta_de_duas_faces_tenta_a_frente_com_a_pausa(monkeypatch):
+    """A loja escreve só a frente ("Tatuzão da Bronze / Brass's Tunnel-Grinder"): o nome inteiro não
+    acha; a lista tenta a frente, como um pedido novo (com a pausa da lista)."""
+    loja = LojaFalsa(monkeypatch, buscas={"Brass's Tunnel-Grinder": ["found"]})
+    parar = threading.Event()
+    carta = "Brass's Tunnel-Grinder // Tecutlan, the Searing Rift"
+    nomes = Nomes([carta], lambda c: ({c.lower(), "brass's tunnel-grinder", "tecutlan, the searing rift"}, True), parar)
+    nomes.trabalhar()
+    eventos, pausas = [], []
+    buscar_na_loja(LOJA, [carta], nomes, parar, lambda t, d: eventos.append((t, d)),
+                   dormir=lambda s: pausas.append(s))
+    assert loja.pedidos[:2] == [("busca", carta), ("busca", "Brass's Tunnel-Grinder")]
+    assert eventos[0][1]["res"].status == "found"
+
+
+def test_carta_dividida_que_a_loja_tem_com_o_nome_inteiro_busca_uma_vez(monkeypatch):
+    loja = LojaFalsa(monkeypatch, buscas={"Fire // Ice": ["found"]})
+    eventos, _ = rodar(["Fire // Ice"])
+    assert [p for p in loja.pedidos if p[0] == "busca"] == [("busca", "Fire // Ice")]
+    assert eventos[0][1]["res"].status == "found"
+
+
 def test_nada_a_buscar_termina_logo(monkeypatch):
     loja = LojaFalsa(monkeypatch)
     parar = threading.Event()

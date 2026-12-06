@@ -35,6 +35,19 @@ def suffixes(name):
         name = name[: m.start()]
 
 
+def frente(nome):
+    """Frente de uma carta de duas faces: "A // B" -> "A"; "" se o nome não tem "//".
+
+    As lojas do padrão LigaMagic escrevem as cartas de duas faces e as com aventura só com a frente
+    ("Tatuzão da Bronze / Brass's Tunnel-Grinder"), e a busca pelo nome inteiro não acha nada. As cartas
+    divididas ("Fire // Ice") vêm com o nome inteiro, e a frente sozinha ("Fire") acharia muita coisa:
+    por isso a busca tenta primeiro o nome inteiro e, se não achar, a frente.
+    """
+    if "//" not in (nome or ""):
+        return ""
+    return nome.split("//")[0].strip()
+
+
 def strip_suffix(name):
     """'Sol Ring (Human)' -> 'Sol Ring'; 'Ilha (#266)' -> 'Ilha'."""
     prev = None
