@@ -51,7 +51,7 @@ const PASSOS = [
   { alvo: () => $("lista"), titulo: "Tem uma lista?",
     texto: "Cole um deck inteiro: eu procuro carta por carta e monto o carrinho mais barato. Clique no preço para já ir comprando." },
   { alvo: no("#resultados .cartao > .cab"),
-    titulo: "Uma comanda por loja", texto: "Verde: a loja tem a carta. Clique no nome da loja para abrir ou fechar; “Abrir no navegador ↗” mostra a busca no site." },
+    titulo: "Uma comanda por loja", texto: "Verde: a loja tem a carta; “★ mais barata” marca o menor preço entre as lojas. Clique no nome da loja para abrir ou fechar; “Abrir no navegador ↗” mostra a busca no site." },
   { alvo: no("#resultados .item:not(.fechado) .corpo"),
     titulo: "Edições e preços", texto: "Do mais barato ao mais caro. Clique numa linha para abrir na loja e comprar. Pare o mouse no nome da edição para ver a arte." },
   { alvo: no("#resultados .item:not(.fechado) thead"),

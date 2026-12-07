@@ -555,7 +555,47 @@ function nomeItem(it) {
   return `<span class="item-nome nome-arte" data-arte="${esc(it.nome)}" data-imagem="${esc(img)}">${esc(principal)}</span>${outro}`;
 }
 
-function blocoItem(r, it) {
+/* ---------------- loja mais barata de cada carta ----------------
+   ★ no item da loja com o menor preço daquela carta, comparando as lojas. A mesma carta pelo nome em inglês
+   ("Anel Solar" numa loja e "Sol Ring" na outra). Só com os preços já carregados, sem pré-venda nem Art Card,
+   e só quando ao menos duas lojas têm a carta com preço. Com a edição pedida ("Sol Ring (CMM)"), se alguma
+   loja tem, só os preços dela contam. Nenhuma requisição: usa o que já está na tela. */
+const ehArtCard = (nome) => /\bart (card|series)\b/.test(norm(nome));
+function chaveDaCarta(it) {
+  if (it.en) return norm(it.en);
+  const lados = String(it.nome || "").replace(/(\s*\([^)]*\))+\s*$/, "").split(" / ");  // "Nome PT / Nome EN"
+  return norm(lados[lados.length - 1]);
+}
+// Map chave(loja, item) -> menor preço, dos itens que ganham a ★
+function maisBaratas() {
+  const grupos = new Map();
+  for (const url of tela.ordem) {
+    const r = tela.res[url];
+    if (!r || r.status !== "found") continue;
+    for (const it of visiveis(r)) {
+      if (!it.ofertas || ehArtCard(it.nome)) continue;
+      const comPreco = it.ofertas.filter((o) => o.preco != null && !o.pre);
+      if (!comPreco.length) continue;
+      const daPedida = comPreco.filter((o) => daEdicao(o, tela.edicao));
+      const menor = (os) => (os.length ? Math.min(...os.map((o) => o.preco)) : null);
+      const c = chaveDaCarta(it);
+      if (!grupos.has(c)) grupos.set(c, []);
+      grupos.get(c).push({ k: chave(url, it.url), loja: url, menor: menor(comPreco), pedida: menor(daPedida) });
+    }
+  }
+  const marcadas = new Map();
+  for (const g of grupos.values()) {
+    const temPedida = g.some((x) => x.pedida != null);
+    const conta = g.filter((x) => !temPedida || x.pedida != null).map((x) => ({ ...x, p: temPedida ? x.pedida : x.menor }));
+    if (new Set(conta.map((x) => x.loja)).size < 2) continue;  // uma loja só: não há com quem comparar
+    const min = Math.min(...conta.map((x) => x.p));
+    for (const x of conta) if (x.p <= min + 0.005) marcadas.set(x.k, x.p);
+  }
+  return marcadas;
+}
+const DICA_ESTRELA = "Mais barata: o menor preço desta carta entre as lojas (só os preços já carregados, sem pré-venda)";
+
+function blocoItem(r, it, estrelas = new Map()) {
   const k = chave(r.loja.url, it.url);
   const abrir = `${botaoLiga(it.liga)}<button class="abrir" data-abrir="${esc(it.url)}" title="Abrir a página do produto na loja">Abrir ↗</button>`;
   if (it.ofertas) {
@@ -574,9 +614,10 @@ function blocoItem(r, it) {
         ? `<span class="etq ed-tem" title="Ofertas da edição pedida, no alto da tabela">✓ ${esc(ed.texto)} a partir de ${dinheiro(Math.min(...daPedida))}</span>`
         : `<span class="etq ed-nao" title="Este item não tem a edição pedida; as edições abaixo são outras">sem a ${esc(ed.texto)}</span>`;
     }
+    const estrela = estrelas.has(k) ? `<span class="etq mais-barata" title="${esc(DICA_ESTRELA)}${ed && estrelas.get(k) != null ? `, na edição ${esc(ed.texto)}` : ""}">★ mais barata</span>` : "";
     return `<div class="item${aberto ? "" : " fechado"}"><div class="item-cab" data-alternar="${esc(k)}">
         <span class="seta">▾</span>${nomeItem(it)}
-        <span class="info">${naEdicao}${plural(it.ofertas.length, "oferta", "ofertas")} · ${menor}</span>${abrir}</div>
+        <span class="info">${estrela}${naEdicao}${plural(it.ofertas.length, "oferta", "ofertas")} · ${menor}</span>${abrir}</div>
       <div class="corpo"><table>${COLUNAS}${cabecalhoOfertas()}<tbody>${pedidaPrimeiro(ordenadas(it.ofertas), ed).map((o) => linhaOferta(o, it.url, it.nome, daEdicao(o, ed))).join("")}</tbody></table></div></div>`;
   }
   const d = tela.detalhes[k];
@@ -603,7 +644,10 @@ function blocoLoja(url, i) {
   const tudo = grande && tela.expandidas[url];
   const mostrar = tudo || !grande ? itens : itens.slice(0, n);
   const fechada = tela.fechadas[url] ?? tela.recolhido;  // "Recolher tudo" fecha também as lojas
-  let corpo = mostrar.map((it) => blocoItem(r, it)).join("");
+  const estrelas = maisBaratas();
+  let corpo = mostrar.map((it) => blocoItem(r, it, estrelas)).join("");
+  // ★ também no cabeçalho: a comanda fechada ainda mostra que esta loja tem o menor preço
+  const temEstrela = itens.some((it) => estrelas.has(chave(url, it.url)));
   if (grande) {
     corpo += tudo ? `<button class="mais" data-mais="${esc(url)}">▲ Mostrar menos</button>`
       : `<button class="mais" data-mais="${esc(url)}">▼ Mostrar mais ${itens.length - n}</button>`;
@@ -628,7 +672,7 @@ function blocoLoja(url, i) {
   const { logo, estilo } = visualDaLoja(r.loja);
   return `<div class="cartao${fechada || !temItens ? " fechado" : ""}${apagada ? " apagada" : ""}" style="${estilo}">
     <div class="cab" data-loja="${esc(url)}"><span class="seta">${temItens ? "▾" : ""}</span>
-      ${logo}<span class="nome">${esc(r.loja.nome)}</span><span class="pedido" title="Pedido nº ${i + 1} desta busca">nº ${i + 1}</span><span class="status st-${cls}">${texto}</span>
+      ${logo}<span class="nome">${esc(r.loja.nome)}</span><span class="pedido" title="Pedido nº ${i + 1} desta busca">nº ${i + 1}</span><span class="status st-${cls}">${texto}</span>${temEstrela ? `<span class="etq mais-barata" title="${esc(DICA_ESTRELA)}">★ mais barata</span>` : ""}
       ${lote}<button class="abrir" data-abrir="${esc(r.url_busca)}" title="Abrir esta busca no navegador">Abrir no navegador ↗</button></div>
     <div class="corpo">${corpo}</div></div>`;
 }
@@ -735,6 +779,9 @@ function resumir() {
     linhas.push({ texto: `Carregando edições e preços (${tela.autoFeito}/${tela.autoTotal})…`, tipo: "dica" });
   } else if (rs.some((r) => temCarta(r) && visiveis(r).some((i) => !i.ofertas))) {
     linhas.push({ texto: "Onde há muitos resultados, os preços não carregam sozinhos: use “Ver edições e preços” no item ou “Carregar todos os preços” na loja.", tipo: "dica" });
+  }
+  if (maisBaratas().size) {
+    linhas.push({ texto: "★ mais barata: a loja com o menor preço da carta, entre os preços já carregados (sem pré-venda).", tipo: "dica" });
   }
   if (ok) {
     const ordem = ordemNormal() ? "Edições do menor para o maior preço; clique no título de uma coluna para mudar a ordem."
