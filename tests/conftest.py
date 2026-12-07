@@ -50,3 +50,14 @@ def base_de_nomes_de_teste(tmp_path, monkeypatch):
     ])
     monkeypatch.setattr(nomes, "BASE", base)
     return base
+
+
+@pytest.fixture(autouse=True)
+def edicoes_de_teste(monkeypatch):
+    """Lista de edições do Scryfall pequena e fixa nos testes (nunca a consulta de verdade)."""
+    from buscador import scryfall
+
+    nomes = {"commander masters": "cmm", "commander 2021": "c21", "magic 2010": "m10", "doctor who": "who"}
+    monkeypatch.setattr(scryfall, "_edicoes", nomes)
+    monkeypatch.setattr(scryfall, "_codigos", set(nomes.values()) | {"plst", "sld"})
+    return nomes

@@ -66,7 +66,7 @@ Sideboard
 
 def test_repetida_com_maiusculas_e_acentos_diferentes():
     lida = ler_lista("1 Pântano\n2 pantano")
-    assert lida["cartas"] == [{"qtd": 3, "nome": "Pântano", "basico": True}]
+    assert lida["cartas"] == [{"qtd": 3, "nome": "Pântano", "basico": True, "edicoes": []}]
 
 
 def test_trocar_nome_em_todas_as_linhas_da_carta():

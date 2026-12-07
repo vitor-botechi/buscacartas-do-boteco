@@ -15,7 +15,7 @@ import re
 import threading
 import time
 
-from buscador import rede
+from buscador import edicao, rede
 from buscador.config import (
     LISTA_FATOR_NAVEGADOR,
     LISTA_NAVEGADOR_A_PARTIR,
@@ -52,13 +52,24 @@ BASICOS = {norm(n) for n in (
 )}
 
 
-def limpar_linha(nome):
-    """Tira da linha o que não é o nome da carta: edição, número de coleção, foil e marcações."""
+def _sem_marcas(nome):
+    """Tira as marcações das listas exportadas (categoria, foil, etiquetas); a edição fica."""
     nome = re.sub(r"\^[^^]*\^", " ", nome)                 # Archidekt: ^Have,#37d67a^
     nome = re.sub(r"\[[^\]]*\]", " ", nome)                # [C21], [Ramp]
     nome = re.sub(r"\*[A-Za-z]{1,6}\*", " ", nome)         # *F*, *E*, *CMDR*
     nome = re.sub(r"\s#\S*", " ", nome)                    # #123, #!Commander
-    nome = clean_card_name(nome)
+    return clean_card_name(nome)
+
+
+def edicoes_da_linha(linha):
+    """Códigos das edições pedidas na linha: "1 Sol Ring (CMM) 410 *F*" -> ["cmm"]."""
+    linha = re.sub(r"\s+-\s*(foil|etched|non-?foil)\s*$", "", _sem_marcas(clean_card_name(linha or "")), flags=re.I)
+    return edicao.da_linha(linha)
+
+
+def limpar_linha(nome):
+    """Tira da linha o que não é o nome da carta: edição, número de coleção, foil e marcações."""
+    nome = _sem_marcas(nome)
     # (CMM) 410 / (cmm) / (PLST) LRW-256 / (SLD) 123★ no fim
     prev = None
     while prev != nome:
@@ -92,9 +103,10 @@ def ler_linha(linha):
 
 
 def ler_lista(texto):
-    """Lê a lista colada. Devolve {"cartas": [{qtd, nome, basico}], "ignoradas": [linhas]}.
+    """Lê a lista colada. Devolve {"cartas": [{qtd, nome, basico, edicoes}], "ignoradas": [linhas]}.
 
     A mesma carta em várias linhas (deck e sideboard) soma; a ordem é a da primeira vez que aparece.
+    edicoes: códigos das edições pedidas nas linhas da carta ("1 Sol Ring (CMM) 410"), sem repetir.
     "ignoradas" são as linhas com texto que não viraram carta, exceto títulos de seção conhecidos.
     """
     cartas, por_nome, ignoradas = [], {}, []
@@ -110,8 +122,11 @@ def ler_lista(texto):
         if k in por_nome:
             por_nome[k]["qtd"] += qtd
         else:
-            por_nome[k] = {"qtd": qtd, "nome": nome, "basico": k in BASICOS}
+            por_nome[k] = {"qtd": qtd, "nome": nome, "basico": k in BASICOS, "edicoes": []}
             cartas.append(por_nome[k])
+        eds = por_nome[k]["edicoes"]
+        eds += [c for c in edicoes_da_linha(linha) if c not in eds]
+        del eds[edicao.MAX_EDICOES:]
     return {"cartas": cartas, "ignoradas": ignoradas}
 
 

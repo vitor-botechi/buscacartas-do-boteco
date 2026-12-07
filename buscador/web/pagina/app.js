@@ -27,6 +27,19 @@ function juntarNomes(nomes, conjuncao = "e") {
 function botaoLiga(url) {
   return url ? `<button class="abrir liga" data-abrir="${esc(url)}" title="Ver esta carta na LigaMagic, no navegador, para comparar preços">LigaMagic ↗</button>` : "";
 }
+// A oferta é da edição pedida? ed: {codigos, nomes} (edicao.py). Pelo código do ícone da loja (quase sempre
+// o mesmo do Scryfall) ou, se a loja escreve o nome em inglês, pelo nome ("Doctor Who (Surge Foil)" vale).
+function daEdicao(o, ed) {
+  if (!ed) return false;
+  if (o.edicao_cod && ed.codigos.includes(String(o.edicao_cod).toLowerCase())) return true;
+  const nome = String(o.edicao || "").replace(/[’‘´`]/g, "'");
+  return Boolean(nome) && [nome, nome.replace(/(\s*\([^)]*\))+\s*$/, "")].some((n) => ed.nomes.includes(norm(n)));
+}
+// a edição pedida primeiro; dentro de cada grupo, a ordem que já estava
+const pedidaPrimeiro = (ofertas, ed) => (ed ? [...ofertas.filter((o) => daEdicao(o, ed)), ...ofertas.filter((o) => !daEdicao(o, ed))] : ofertas);
+// etiqueta com o código da edição pedida, ao lado do nome da carta (lista) ou no item (busca)
+const etiquetaEdicao = (ed) => (ed ? `<span class="ed-pedida" title="Edição pedida: as ofertas dela vêm primeiro">${esc(ed.texto)}</span>` : "");
+
 // cores e logo da loja nas comandas: {logo (html), estilo (variáveis --cor-loja e --cor-loja2)}
 const corValida = (c) => /^#[0-9a-f]{6}$/i.test(c || "");
 const corDaLoja = (l) => (corValida(l.cor) ? l.cor : "#6b7280");
@@ -63,6 +76,7 @@ let idiomaNome = "pt";  // nome da carta em destaque: "pt" (como a loja escreve)
 function novaTela() {
   return {
     sid: 0, carta: "", liga: "", exato: false, nomes: null, nomesOk: true, tempo: Date.now(),
+    edicao: null,  // edição pedida ("Sol Ring (CMM)"): {codigos, nomes, texto} (edicao.py); null = qualquer uma
     inicio: Date.now(), duracao: 0,  // quanto a busca levou até terminar (segundos; 0 = não terminou)
     verificadas: [],  // lojas que pediram a verificação de segurança do site (url)
     ordem: [], res: {}, pendentes: 0, lojasTotal: 0, lojasFeitas: 0,
@@ -317,6 +331,7 @@ async function buscar(semHistorico = false) {
   tela.sid = r.sid;
   tela.carta = r.carta;
   tela.liga = r.liga || "";  // "LigaMagic ↗" no resumo, quando nenhuma loja tem a carta
+  tela.edicao = r.edicao || null;
   tela.exato = $("exato").checked;
   tela.lojasTotal = tela.pendentes = r.lojas.length;
   for (const l of r.lojas) {
@@ -496,7 +511,7 @@ function bandeira(url, idioma) {
   return `<img class="bandeira" src="${esc(url)}" alt="" title="${esc(idioma)}" onerror="this.remove()">`;
 }
 
-function linhaOferta(o, itemUrl, nomeDoItem) {
+function linhaOferta(o, itemUrl, nomeDoItem, pedida = false) {
   const extras = [];
   if (o.pre) {
     const dica = o.pre_data ? `Pré-venda: envio previsto para ${esc(o.pre_data)}` : "Pré-venda";
@@ -515,8 +530,9 @@ ${esc(o.obs)}">Contém obs.</span>`);
   const lang = o.idioma === "Português" ? "pt" : "en";
   // a arte aparece só com o mouse em cima do nome da edição (imagem da própria loja; senão, Scryfall)
   const nomeEdicao = `<span class="nome-arte" data-arte="${esc(nomeDoItem)}" data-edicao="${esc(o.edicao)}" data-codigo="${esc(o.edicao_cod || "")}" data-imagem="${esc(o.imagem || "")}">${esc(o.edicao)}</span>`;
-  return `<tr class="oferta" data-abrir="${esc(itemUrl)}" title="Clique para abrir a página na loja">
-    <td class="edicao">${nomeEdicao}</td>
+  const marca = pedida ? '<span class="marca-pedida" title="Edição pedida">✓</span>' : "";
+  return `<tr class="oferta${pedida ? " pedida" : ""}" data-abrir="${esc(itemUrl)}" title="Clique para abrir a página na loja">
+    <td class="edicao">${marca}${nomeEdicao}</td>
     <td class="${lang}">${bandeira(o.bandeira, o.idioma)}${esc(o.idioma || "—")}</td>
     <td>${qualidade(o.qualidade)}</td>
     <td class="un">${o.estoque ?? "?"} un.</td>
@@ -550,10 +566,18 @@ function blocoItem(r, it) {
     }
     const precos = it.ofertas.map((o) => o.preco).filter((p) => p != null);
     const menor = precos.length ? `a partir de <b>${dinheiro(Math.min(...precos))}</b>` : "";
+    const ed = tela.edicao;
+    let naEdicao = "";  // a edição pedida: quanto custa nela, ou que este item não tem
+    if (ed) {
+      const daPedida = it.ofertas.filter((o) => daEdicao(o, ed)).map((o) => o.preco).filter((p) => p != null);
+      naEdicao = daPedida.length
+        ? `<span class="etq ed-tem" title="Ofertas da edição pedida, no alto da tabela">✓ ${esc(ed.texto)} a partir de ${dinheiro(Math.min(...daPedida))}</span>`
+        : `<span class="etq ed-nao" title="Este item não tem a edição pedida; as edições abaixo são outras">sem a ${esc(ed.texto)}</span>`;
+    }
     return `<div class="item${aberto ? "" : " fechado"}"><div class="item-cab" data-alternar="${esc(k)}">
         <span class="seta">▾</span>${nomeItem(it)}
-        <span class="info">${plural(it.ofertas.length, "oferta", "ofertas")} · ${menor}</span>${abrir}</div>
-      <div class="corpo"><table>${COLUNAS}${cabecalhoOfertas()}<tbody>${ordenadas(it.ofertas).map((o) => linhaOferta(o, it.url, it.nome)).join("")}</tbody></table></div></div>`;
+        <span class="info">${naEdicao}${plural(it.ofertas.length, "oferta", "ofertas")} · ${menor}</span>${abrir}</div>
+      <div class="corpo"><table>${COLUNAS}${cabecalhoOfertas()}<tbody>${pedidaPrimeiro(ordenadas(it.ofertas), ed).map((o) => linhaOferta(o, it.url, it.nome, daEdicao(o, ed))).join("")}</tbody></table></div></div>`;
   }
   const d = tela.detalhes[k];
   let direita;
@@ -683,6 +707,14 @@ function resumir() {
   const seg = (Date.now() - tela.tempo) / 1000;
   if (seg >= 120) principal += ` 🕒 Resultados ${idade(seg)}.`;
   linhas.push({ texto: principal, tipo: "principal", liga: ok ? "" : tela.liga });
+  if (tela.edicao && ok) {
+    const comEdicao = rs.filter((r) => temCarta(r) && visiveis(r).some((it) => (it.ofertas || []).some((o) => daEdicao(o, tela.edicao)))).length;
+    const semLer = rs.some((r) => temCarta(r) && visiveis(r).some((it) => !it.ofertas));
+    linhas.push({ texto: comEdicao
+      ? `✓ Edição ${tela.edicao.texto} em ${comEdicao} de ${plural(ok, "loja", "lojas")}: as ofertas dela vêm primeiro, marcadas com ✓.`
+      : `Nenhuma loja tem a edição ${tela.edicao.texto}${semLer ? " entre as edições já carregadas" : ""}: as ofertas abaixo são de outras edições.`,
+    tipo: comEdicao ? "dica" : "aviso" });
+  }
   // 2) avisos, cada um na sua linha
   const espera = segundosDePausa();
   if (espera) {
