@@ -126,7 +126,7 @@ class Ponte:
         return {
             "versao": __version__,
             "pagina_versoes": atualizacao.PAGINA_VERSOES,
-            "lojas": [serializar.loja(s) for s in self._lojas],
+            "lojas": self._lojas_para_a_pagina(),
             "auto_limite": self._auto_limite_salvo(),
             "auto_max": MAX_AUTO_LIMIT,
             "itens_por_loja": MAX_ITEMS_PER_STORE,
@@ -142,12 +142,17 @@ class Ponte:
             "idioma_nome": self._idioma_nome_salvo(),
         }
 
+    @staticmethod
+    def _salvar_preferencia(chave, valor):
+        """Grava uma preferência no config.json, mantendo as outras. Devolve o valor."""
+        data = load_settings()
+        data[chave] = valor
+        save_settings(data)
+        return valor
+
     def marcar_tutorial_visto(self):
         """A pessoa abriu o tutorial (ou dispensou o convite): o botão "Como funciona?" para de chamar atenção."""
-        data = load_settings()
-        data["tutorial_visto"] = True
-        save_settings(data)
-        return True
+        return self._salvar_preferencia("tutorial_visto", True)
 
     # ---- aviso de versão nova --------------------------------------------------------
     def versao_nova(self):
@@ -175,10 +180,7 @@ class Ponte:
             v = max(0, min(MAX_AUTO_LIMIT, int(valor)))
         except (TypeError, ValueError):
             v = DEFAULT_AUTO_LIMIT
-        data = load_settings()
-        data["auto_limit"] = v
-        save_settings(data)
-        return v
+        return self._salvar_preferencia("auto_limit", v)
 
     @staticmethod
     def _idioma_nome_salvo():
@@ -186,11 +188,7 @@ class Ponte:
 
     def salvar_idioma_nome(self, idioma):
         """Qual nome da carta aparece em destaque nos resultados e nas sugestões: "pt" ou "en"."""
-        v = "en" if idioma == "en" else "pt"
-        data = load_settings()
-        data["idioma_nome"] = v
-        save_settings(data)
-        return v
+        return self._salvar_preferencia("idioma_nome", "en" if idioma == "en" else "pt")
 
     @staticmethod
     def _frete_salvo():
@@ -207,19 +205,20 @@ class Ponte:
             v = round(max(0.0, min(FRETE_MAX, float(str(valor).replace(",", ".")))), 2)
         except (TypeError, ValueError):
             v = 0.0
-        data = load_settings()
-        data["frete_adicionadas"] = v
-        save_settings(data)
-        return v
+        return self._salvar_preferencia("frete_adicionadas", v)
 
     # ---- lojas -------------------------------------------------------------------
+    def _lojas_para_a_pagina(self):
+        return [serializar.loja(s) for s in self._lojas]
+
     def marcar_lojas(self, marcadas):
         """marcadas: {url: true/false}."""
-        for s in self._lojas:
-            if s["url"] in marcadas:
-                s["enabled"] = bool(marcadas[s["url"]])
-        save_stores(self._lojas)
-        return [serializar.loja(s) for s in self._lojas]
+        with self._lock:
+            for s in self._lojas:
+                if s["url"] in marcadas:
+                    s["enabled"] = bool(marcadas[s["url"]])
+            save_stores(self._lojas)
+            return self._lojas_para_a_pagina()
 
     def ordenar_lojas(self, urls):
         """Nova ordem das lojas (arrastadas na lista), na mesma ordem das próximas buscas."""
@@ -227,7 +226,7 @@ class Ponte:
         with self._lock:
             self._lojas.sort(key=lambda s: pos.get(s["url"], len(pos)))
             save_stores(self._lojas, manual_order=True)
-            return [serializar.loja(s) for s in self._lojas]
+            return self._lojas_para_a_pagina()
 
     def adicionar_loja(self, link, nome=""):
         try:
@@ -246,12 +245,13 @@ class Ponte:
                                 "url": base, "builtin": False, "enabled": True,
                                 "color": cor or "", "color2": cor2 or "", "logo": logo or ""})
         save_stores(self._lojas)
-        return {"lojas": [serializar.loja(s) for s in self._lojas]}
+        return {"lojas": self._lojas_para_a_pagina()}
 
     def remover_loja(self, url):
-        self._lojas = [s for s in self._lojas if s["builtin"] or s["url"] != url]
-        save_stores(self._lojas)
-        return [serializar.loja(s) for s in self._lojas]
+        with self._lock:
+            self._lojas = [s for s in self._lojas if s["builtin"] or s["url"] != url]
+            save_stores(self._lojas)
+            return self._lojas_para_a_pagina()
 
     def _marcadas(self):
         return [s for s in self._lojas if s["enabled"]]
@@ -289,6 +289,25 @@ class Ponte:
             self.abrir([build_search_url(s["url"], carta) for s in self._marcadas()])
 
     # ---- busca -------------------------------------------------------------------
+    def _nova_busca(self, carta, orcamento):
+        """Zera o estado para uma busca nova e para a anterior. Chamar com o _lock. Devolve (sid, AutoCtl)."""
+        if self._ctl:
+            self._ctl.stop.set()  # a busca anterior não precisa mais carregar detalhes
+        self._sid += 1
+        self._sid_busca = self._sid
+        self._carta = carta
+        self._resultados = {}
+        self._nomes = None
+        self._postar = None
+        self._ctl = AutoCtl(orcamento)
+        self._carregando = set()
+        self._bloqueio_em = None
+        return self._sid, self._ctl
+
+    @staticmethod
+    def _loja_da_busca(s):
+        return {**serializar.aparencia(s), "nome": s["name"], "url": s["url"]}
+
     def cancelar(self):
         """Interrompe a busca em andamento; acontecimentos atrasados passam a ser ignorados."""
         with self._lock:
@@ -313,17 +332,7 @@ class Ponte:
             limite = DEFAULT_AUTO_LIMIT
 
         with self._lock:
-            if self._ctl:
-                self._ctl.stop.set()  # a busca anterior não precisa mais carregar detalhes
-            self._sid += 1
-            sid = self._sid
-            self._carta = carta
-            self._resultados = {}
-            self._nomes = None
-            self._ctl = ctl = AutoCtl(AUTO_TOTAL_CAP)
-            self._carregando = set()
-            self._sid_busca = sid
-            self._bloqueio_em = None
+            sid, ctl = self._nova_busca(carta, AUTO_TOTAL_CAP)
 
         caixa_nomes = {"names": None}
         nomes_prontos = threading.Event()
@@ -388,9 +397,7 @@ class Ponte:
             nomes_prontos.set()
         threading.Thread(target=trabalho, daemon=True).start()
         return {"sid": sid, "carta": carta, "liga": liga_da_busca(carta),
-                "lojas": [{**serializar.aparencia(s), "nome": s["name"], "url": s["url"],
-                           "url_busca": build_search_url(s["url"], carta)}
-                          for s in lojas]}
+                "lojas": [{**self._loja_da_busca(s), "url_busca": build_search_url(s["url"], carta)} for s in lojas]}
 
     # ---- busca de uma lista inteira ------------------------------------------------------
     def ler_lista(self, texto):
@@ -434,18 +441,7 @@ class Ponte:
             return {"erro": "sem_bibliotecas"}
 
         with self._lock:
-            if self._ctl:
-                self._ctl.stop.set()
-            self._sid += 1
-            sid = self._sid
-            self._carta = ""
-            self._resultados = {}
-            self._nomes = None
-            self._postar = None
-            self._ctl = ctl = AutoCtl(0)  # só o freio: nova busca ou Cancelar param a lista
-            self._carregando = set()
-            self._sid_busca = sid
-            self._bloqueio_em = None
+            sid, ctl = self._nova_busca("", 0)  # orçamento 0: só o freio; nova busca ou Cancelar param a lista
 
         compradas = [frozenset()]  # a página troca pela adiar_compradas; cada loja lê antes de cada carta
         nomes_cartas = [c["nome"] for c in limpas]
@@ -515,7 +511,7 @@ class Ponte:
             self._comecar = (sid, comecar)
             self._compradas = (sid, compradas)
         return {"sid": sid, "cartas": limpas,
-                "lojas": [{**serializar.aparencia(s), "nome": s["name"], "url": s["url"]} for s in lojas]}
+                "lojas": [self._loja_da_busca(s) for s in lojas]}
 
     def comecar_lista(self, sid, buscar=None):
         """A página já guardou a lista preparada por buscar_lista: começa a busca (uma vez só).

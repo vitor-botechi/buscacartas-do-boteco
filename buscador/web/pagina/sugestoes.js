@@ -138,17 +138,22 @@ async function procurarParecidos(sid, carta) {
   mostrarParecidos();
 }
 
+// "Você quis dizer": [nome em destaque, " (outro nome)" em html, ou ""], conforme o botão "Nome das cartas"
+function nomeSugerido(s) {
+  const [principal, outro] = idiomaNome === "pt" && s.pt ? [s.pt, s.en] : [s.en, s.pt];
+  return [principal, outro && norm(outro) !== norm(principal) ? ` <span class="sug-en">(${esc(outro)})</span>` : ""];
+}
+
 function mostrarParecidos() {
   const caixa = $("quis-dizer");
   const p = !tela.lista && tela.parecidos ? tela.parecidos : [];
   caixa.hidden = !p.length;
   if (!p.length) { caixa.innerHTML = ""; return; }
   const nomes = p.map((s, i) => {
-    const [principal, outro] = idiomaNome === "pt" && s.pt ? [s.pt, s.en] : [s.en, s.pt];
-    const segundo = outro && norm(outro) !== norm(principal) ? ` <span class="sug-en">(${esc(outro)})</span>` : "";
+    const [principal, segundo] = nomeSugerido(s);
     return `<button class="link" data-parecido="${i}">${esc(principal)}</button>${segundo}`;
   });
-  const lista = nomes.length > 1 ? nomes.slice(0, -1).join(", ") + " ou " + nomes[nomes.length - 1] : nomes[0];
+  const lista = juntarNomes(nomes, "ou");
   caixa.innerHTML = `Não achei uma carta chamada “${esc(tela.carta)}”. Você quis dizer ${lista}?`;
 }
 $("quis-dizer").addEventListener("click", (e) => {

@@ -34,6 +34,17 @@
    - Feito (novembro de 2026): código dividido no pacote `buscador/` (config, armazenamento, modelos, texto, `lojas/ligamagic.py`, rede, automático, Scryfall, `interface/`), número de versão em `buscador/__init__.py`, ponto de entrada único (`buscador_mtg.py` ou `python -m buscador`). Código movido sem alterações de lógica; conferido comparando a leitura de páginas salvas e a tela de buscas reais com a versão anterior.
    - Feito: testes automáticos com pytest (64 testes na versão 0.2.0, sem requisições), com 5 páginas reais sanitizadas em `tests/fixtures/` (lista com vários resultados, produto devolvido direto pela busca, produto com promoção e linhas sem estoque, busca sem resultado) e o script `tests/sanitizar.py` para criar novas.
    - Conferido na tela (nov/2026): detalhes automáticos de uma lista com poucos itens ("Thalia" na Overrun, 4 resultados, todos com ofertas e preço "a partir de").
+   - Revisão geral (ramificação `refatoracao-repetidos`, 06/12/2026, depois da 2.9.0, pedido do dono): nenhuma função sem uso. As
+     funções longas (`Ponte.buscar`, `Ponte.buscar_lista`, `lista.buscar_na_loja`) ficaram como estão: são densas, mas
+     comentadas, e mexem no ritmo e no freio das lojas, que não vale arriscar sem motivo. Saíram só as repetições, sem mudar
+     nada na tela:
+     - **Página:** o botão "LigaMagic ↗" (`botaoLiga`, antes em 3 lugares), cores e logo da loja nas comandas (`visualDaLoja`
+       e `corDaLoja` em `app.js`, antes em 3 lugares), "A, B ou C" (`juntarNomes` com a conjunção), o nome da sugestão do
+       "Você quis dizer" (`nomeSugerido`, em `sugestoes.js`), e na lista "abrir várias páginas" (`abrirVarias`) e "copiar com o
+       aviso no botão" (`copiarNoBotao`).
+     - **`Ponte`:** o começo de uma busca nova (`_nova_busca`, igual na de uma carta e na de lista), as preferências
+       (`_salvar_preferencia`) e a lista de lojas para a página. "Marcar" e "remover" loja passaram a usar o `_lock`, como
+       "ordenar" e "adicionar" já usavam.
    - Fixtures: há páginas da Overrun, Jackpot, Legacy TCG e Deckmaster (as 4 lojas que vêm no programa). Lojas adicionadas por cada pessoa não precisam de fixture.
    - Corrigido: toda página traz o resumo do carrinho vazio ("Nenhum item em seu carrinho"), e "nenhum item" está em `NONE_PHRASES`. Uma página sem itens e sem o filtro `txt_estoque` aparecia como "não encontrada" em vez de "não consegui ler". Agora `parse_results` ignora o bloco `.carrinho` ao montar o texto da página; a frase real de busca vazia ("Nenhum item encontrado com os filtros utilizados") continua valendo.
    - Corrigido: "Apenas nome exato" com nome ambíguo. "Thalia" corresponde a várias cartas; o Scryfall recusa a busca aproximada e o programa ficava com a primeira carta da busca em português ("Thalia e O Monstro Gitrog"), uma escolha quase ao acaso. Agora a busca em português só vale se o nome bater por inteiro; senão, fica só o nome digitado. A regra continua sendo o nome completo (não um trecho).

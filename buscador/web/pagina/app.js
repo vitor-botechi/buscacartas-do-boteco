@@ -19,9 +19,23 @@ function duracaoTexto(seg) {
 function linhaDuracao() {
   return tela.duracao ? [{ texto: `⏱ Busca completa em ${duracaoTexto(tela.duracao)}.`, tipo: "tempo" }] : [];
 }
-// "A", "A e B", "A, B e C"
-function juntarNomes(nomes) {
-  return nomes.length < 2 ? nomes.join("") : `${nomes.slice(0, -1).join(", ")} e ${nomes[nomes.length - 1]}`;
+// "A", "A e B", "A, B e C" (ou "A, B ou C")
+function juntarNomes(nomes, conjuncao = "e") {
+  return nomes.length < 2 ? nomes.join("") : `${nomes.slice(0, -1).join(", ")} ${conjuncao} ${nomes[nomes.length - 1]}`;
+}
+// botão "LigaMagic ↗": abre a página da carta no navegador, para comparar preços (o programa não lê esse site)
+function botaoLiga(url) {
+  return url ? `<button class="abrir liga" data-abrir="${esc(url)}" title="Ver esta carta na LigaMagic, no navegador, para comparar preços">LigaMagic ↗</button>` : "";
+}
+// cores e logo da loja nas comandas: {logo (html), estilo (variáveis --cor-loja e --cor-loja2)}
+const corValida = (c) => /^#[0-9a-f]{6}$/i.test(c || "");
+const corDaLoja = (l) => (corValida(l.cor) ? l.cor : "#6b7280");
+function visualDaLoja(l) {
+  const cor = corDaLoja(l);                          // cor da loja: faixa, fundo e botões
+  const cor2 = corValida(l.cor2) ? l.cor2 : cor;     // segunda cor da logo (Deckmaster: amarelo)
+  const logo = /^https:\/\/[^\s"'<>]+\.(jpg|jpeg|png|gif|webp|svg)$/i.test(l.logo || "")
+    ? `<img class="logo" src="${esc(l.logo)}" alt="" onerror="this.remove()">` : "";
+  return { logo, estilo: `--cor-loja:${cor};--cor-loja2:${cor2}` };
 }
 // lojas que pediram a verificação de segurança do site (lidas pelo navegador do programa, mais devagar)
 function linhaVerificacao() {
@@ -212,14 +226,7 @@ function avisarLinhas(linhas) {
       n.textContent = l.contagem;
       div.append(n, " s.");
     }
-    if (l.liga) {  // nenhuma loja tem a carta: "LigaMagic ↗" abre a carta lá, no navegador
-      const b = document.createElement("button");
-      b.className = "abrir liga";
-      b.dataset.abrir = l.liga;
-      b.title = "Ver esta carta na LigaMagic, no navegador, para comparar preços";
-      b.textContent = "LigaMagic ↗";
-      div.append(" ", b);
-    }
+    if (l.liga) div.insertAdjacentHTML("beforeend", ` ${botaoLiga(l.liga)}`);  // nenhuma loja tem a carta
     return div;
   }));
 }
@@ -534,9 +541,7 @@ function nomeItem(it) {
 
 function blocoItem(r, it) {
   const k = chave(r.loja.url, it.url);
-  // LigaMagic: abre a página da carta no navegador, para comparar preços (o programa não lê esse site)
-  const liga = it.liga ? `<button class="abrir liga" data-abrir="${esc(it.liga)}" title="Ver esta carta na LigaMagic, no navegador, para comparar preços">LigaMagic ↗</button>` : "";
-  const abrir = `${liga}<button class="abrir" data-abrir="${esc(it.url)}" title="Abrir a página do produto na loja">Abrir ↗</button>`;
+  const abrir = `${botaoLiga(it.liga)}<button class="abrir" data-abrir="${esc(it.url)}" title="Abrir a página do produto na loja">Abrir ↗</button>`;
   if (it.ofertas) {
     const aberto = tela.abertos[k] ?? !tela.recolhido;
     if (!it.ofertas.length) {
@@ -596,12 +601,8 @@ function blocoLoja(url, i) {
     }
   }
   const apagada = ["none", "soldout", "exato"].includes(cls);  // sem a carta: fica mais clara que as outras
-  const corOk = (c) => /^#[0-9a-f]{6}$/i.test(c || "");
-  const cor = corOk(r.loja.cor) ? r.loja.cor : "#6b7280";  // cor da loja: faixa, fundo e botões
-  const cor2 = corOk(r.loja.cor2) ? r.loja.cor2 : cor;      // segunda cor da logo (Deckmaster: amarelo)
-  const logo = /^https:\/\/[^\s"'<>]+\.(jpg|jpeg|png|gif|webp|svg)$/i.test(r.loja.logo || "")
-    ? `<img class="logo" src="${esc(r.loja.logo)}" alt="" onerror="this.remove()">` : "";
-  return `<div class="cartao${fechada || !temItens ? " fechado" : ""}${apagada ? " apagada" : ""}" style="--cor-loja:${cor};--cor-loja2:${cor2}">
+  const { logo, estilo } = visualDaLoja(r.loja);
+  return `<div class="cartao${fechada || !temItens ? " fechado" : ""}${apagada ? " apagada" : ""}" style="${estilo}">
     <div class="cab" data-loja="${esc(url)}"><span class="seta">${temItens ? "▾" : ""}</span>
       ${logo}<span class="nome">${esc(r.loja.nome)}</span><span class="pedido" title="Pedido nº ${i + 1} desta busca">nº ${i + 1}</span><span class="status st-${cls}">${texto}</span>
       ${lote}<button class="abrir" data-abrir="${esc(r.url_busca)}" title="Abrir esta busca no navegador">Abrir no navegador ↗</button></div>
