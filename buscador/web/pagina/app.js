@@ -344,6 +344,19 @@ async function buscar(semHistorico = false) {
   atualizarNavegacao();
   desenhar();
   avisar(`Buscando “${r.carta}” em ${plural(r.lojas.length, "loja", "lojas")}…`, false);
+  assumirSid(r.sid);
+}
+
+/* Acontecimentos que chegam antes de a página saber o sid da busca: o Scryfall responde na hora o
+   que está guardado no disco, e o "names" podia chegar antes de buscar() receber o sid e ser jogado
+   fora (o "Apenas nome exato" marcado não escondia nada). Ficam guardados até a tela assumir a busca. */
+let sidConhecido = 0;
+let adiantados = [];
+function assumirSid(sid) {
+  sidConhecido = Math.max(sidConhecido, sid);
+  const meus = adiantados.filter((a) => a[1] === sid);
+  adiantados = adiantados.filter((a) => a[1] > sid);
+  meus.forEach(([tipo, s, dados]) => app.evento(tipo, s, dados));
 }
 
 function itemDe(lojaUrl, itemUrl) {
@@ -353,6 +366,11 @@ function itemDe(lojaUrl, itemUrl) {
 
 const app = {
   evento(tipo, sid, dados) {
+    if (sid > sidConhecido) {  // busca que a página ainda não recebeu (ver assumirSid)
+      adiantados.push([tipo, sid, dados]);
+      adiantados.splice(0, Math.max(0, adiantados.length - 500));
+      return;
+    }
     if (sid !== tela.sid) return;
     if (tipo.startsWith("lista")) {
       eventoLista(tipo, dados);

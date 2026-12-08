@@ -129,6 +129,7 @@ async function buscarLista(cartas, semHistorico = false) {
   if (r.erro) { $("lista-erro").textContent = r.erro; avisar(r.erro); return false; }
   tela = novaTela();
   tela.sid = r.sid;
+  assumirSid(r.sid);  // os acontecimentos da lista só começam com comecar_lista, mais abaixo
   tela.carta = `Lista de ${plural(r.cartas.length, "carta", "cartas")}`;
   tela.nomes = [];  // não há "Apenas nome exato" a consultar: a lista já só traz o nome exato
   tela.ordem = r.lojas.map((l) => l.url);
