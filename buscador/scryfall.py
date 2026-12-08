@@ -307,6 +307,9 @@ TIPOS_VELHOS = ("artes",)
 _artes = {}       # (nome, edição) normalizados -> endereço da imagem ("" = o Scryfall não tem)
 _edicoes = None   # nome normalizado da edição -> código ("m12"), lido uma vez de /sets
 _codigos = set()  # códigos de edição que o Scryfall conhece
+_edicoes_trava = threading.Lock()
+_edicoes_falhou_em = None  # depois de uma falha, espera EDICOES_DE_NOVO s antes de tentar de novo
+EDICOES_DE_NOVO = 60
 
 
 def card_query_name(item_name):
@@ -326,24 +329,42 @@ def card_image(card):
     return url if url.startswith("https://") else ""
 
 
+def edicoes_do_scryfall():
+    """(nome normalizado da edição -> código, códigos conhecidos), da lista de edições do Scryfall
+    (/sets, guardada no disco por SCRY_DIAS_EDICOES). None se não deu para ler (sem rede, em pausa):
+    quem chama tenta de novo na próxima vez (depois de uma falha, só passado EDICOES_DE_NOVO s: a janela
+    da lista lê o texto a cada digitação)."""
+    global _edicoes, _codigos, _edicoes_falhou_em
+    with _edicoes_trava:
+        if _edicoes is None:
+            if _edicoes_falhou_em is not None and time.monotonic() - _edicoes_falhou_em < EDICOES_DE_NOVO:
+                return None
+            guardadas = DISCO.pegar("edicoes", "todas")
+            if isinstance(guardadas, dict) and isinstance(guardadas.get("nomes"), dict):
+                _edicoes, _codigos = guardadas["nomes"], set(guardadas.get("codigos") or [])
+            else:
+                try:
+                    r = scry_get("/sets", {})
+                    if r.status_code != 200:
+                        _edicoes_falhou_em = time.monotonic()
+                        return None
+                    dados = [s for s in r.json().get("data", []) if s.get("code")]
+                except Exception:  # noqa: BLE001 - sem rede, em pausa ou resposta estranha: fica para depois
+                    _edicoes_falhou_em = time.monotonic()
+                    return None
+                _edicoes = {norm(s["name"]): s["code"] for s in dados if s.get("name")}
+                _codigos = {s["code"] for s in dados}
+                DISCO.guardar("edicoes", "todas", {"nomes": _edicoes, "codigos": sorted(_codigos)}, SCRY_DIAS_EDICOES)
+        return _edicoes, _codigos
+
+
 def set_codes(edition, code=""):
     """Códigos do Scryfall que podem ser a edição (no máximo 2, do mais provável ao menos).
     Lê a lista de edições uma vez."""
-    global _edicoes, _codigos
     if not edition and not code:
         return []
-    if _edicoes is None:
-        guardadas = DISCO.pegar("edicoes", "todas")
-        if isinstance(guardadas, dict) and isinstance(guardadas.get("nomes"), dict):
-            _edicoes, _codigos = guardadas["nomes"], set(guardadas.get("codigos") or [])
-        else:
-            r = scry_get("/sets", {})
-            if r.status_code != 200:
-                return []  # tenta de novo na próxima vez
-            dados = [s for s in r.json().get("data", []) if s.get("code")]
-            _edicoes = {norm(s["name"]): s["code"] for s in dados if s.get("name")}
-            _codigos = {s["code"] for s in dados}
-            DISCO.guardar("edicoes", "todas", {"nomes": _edicoes, "codigos": sorted(_codigos)}, SCRY_DIAS_EDICOES)
+    if edicoes_do_scryfall() is None:
+        return []  # tenta de novo na próxima vez
     achados = [_edicoes.get(norm(edition or "")), _edicoes.get(norm(strip_suffix(edition or "")))]
     code = (code or "").lower()
     achados += [c for c in (code, re.sub(r"\d+$", "", code)) if c in _codigos]

@@ -51,7 +51,7 @@ function desenharPrevia() {
     const fora = c.basico && $("lista-basicos").checked;
     const sugestoes = c.parecidos ? juntarSugestoes(c.parecidos, i) : "";
     const quis = sugestoes ? `<div class="lp-quis">Não reconheci esta carta. Você quis dizer ${sugestoes}${sugestoes.endsWith("?</button>") ? "" : "?"}</div>` : "";
-    return `<div class="${fora ? "fora" : quis ? "desconhecida" : ""}">${c.qtd} × ${esc(c.nome)}${fora ? " <i>(terreno básico)</i>" : ""}${quis}</div>`;
+    return `<div class="${fora ? "fora" : quis ? "desconhecida" : ""}">${c.qtd} × ${esc(c.nome)}${etiquetaEdicao(c.edicao)}${fora ? " <i>(terreno básico)</i>" : ""}${quis}</div>`;
   });
   linhas.push(...ignoradas.map((l) => `<div class="nao-entendi" title="Esta linha não foi entendida como carta">? ${esc(l)}</div>`));
   $("lista-previa").innerHTML = linhas.length ? linhas.join("")
@@ -121,7 +121,7 @@ async function buscarLista(cartas, semHistorico = false) {
   // a lista na tela, se for recente: as cartas que continuam nela não são buscadas de novo
   const anterior = tela.lista && (Date.now() - tela.tempo) / 1000 <= cfg.velho_depois ? { lista: tela.lista, tempo: tela.tempo } : null;
   if (!semHistorico) guardarNoHistorico("\u0000lista");
-  const r = await api().buscar_lista(cartas.map((c) => ({ qtd: c.qtd, nome: c.nome })));
+  const r = await api().buscar_lista(cartas.map((c) => ({ qtd: c.qtd, nome: c.nome, edicoes: c.edicoes || [] })));
   if (r.erro === "sem_bibliotecas") {
     $("lista-erro").textContent = "Para buscar aqui dentro é preciso instalar: pip install requests beautifulsoup4.";
     return false;
@@ -129,6 +129,7 @@ async function buscarLista(cartas, semHistorico = false) {
   if (r.erro) { $("lista-erro").textContent = r.erro; avisar(r.erro); return false; }
   tela = novaTela();
   tela.sid = r.sid;
+  assumirSid(r.sid);  // os acontecimentos da lista só começam com comecar_lista, mais abaixo
   tela.carta = `Lista de ${plural(r.cartas.length, "carta", "cartas")}`;
   tela.nomes = [];  // não há "Apenas nome exato" a consultar: a lista já só traz o nome exato
   tela.ordem = r.lojas.map((l) => l.url);
@@ -215,7 +216,9 @@ function ligarRelogioLista() {
 /* ---------------- contas de cada carta em cada loja ---------------- */
 // Junta as edições da carta na loja, do menor para o maior preço, até a quantidade pedida.
 // Pré-venda e edições sem preço ficam de fora da conta (aparecem ao abrir a carta).
-function contaCarta(r, qtd, naoVerificada) {
+// Com a edição pedida na lista ("1 Sol Ring (CMM)"): se a loja tem a edição, só ela entra na conta;
+// se não tem, entram as outras, marcadas como "outra edição" (outra: true).
+function contaCarta(r, qtd, naoVerificada, ed = null) {
   if (!r) return { estado: naoVerificada ? "nao_verificada" : "pendente" };
   if (r.status === "found") {
     const ofertas = [];
@@ -228,6 +231,9 @@ function contaCarta(r, qtd, naoVerificada) {
       }
     }
     if (!ofertas.length) return semLer ? { estado: "sem_preco", url: r.itens[0] && r.itens[0].url, urls: r.itens.map((i) => i.url) } : { estado: "nao_tem" };
+    const daPedida = ed ? ofertas.filter((o) => daEdicao(o.o, ed)) : [];
+    const outra = Boolean(ed) && !daPedida.length;
+    if (daPedida.length) ofertas.splice(0, ofertas.length, ...daPedida);
     ofertas.sort((a, b) => a.preco - b.preco);
     const tem = ofertas.reduce((s, o) => s + o.un, 0);
     let falta = qtd, custo = 0;
@@ -239,7 +245,7 @@ function contaCarta(r, qtd, naoVerificada) {
       partes.push({ n, preco: o.preco, o: o.o, url: o.url });
       if (!urls.includes(o.url)) urls.push(o.url);
     }
-    return { estado: tem >= qtd ? "completa" : "parcial", tem, leva: qtd - falta, custo, menor: ofertas[0].preco, url: urls[0], urls, partes, primeira: ofertas[0].o };
+    return { estado: tem >= qtd ? "completa" : "parcial", tem, leva: qtd - falta, custo, menor: ofertas[0].preco, url: urls[0], urls, partes, primeira: ofertas[0].o, outra };
   }
   if (r.status === "none" || r.status === "soldout") return { estado: "nao_tem" };
   return { estado: "erro" };
@@ -249,7 +255,7 @@ function contas() {
   const L = tela.lista;
   return L.cartas.map((c, i) => Object.fromEntries(L.lojas.map((l) => {
     const e = L.estado[l.url];
-    return [l.url, contaCarta(L.res[l.url][i], c.qtd, e.desistiu)];
+    return [l.url, contaCarta(L.res[l.url][i], c.qtd, e.desistiu, c.edicao)];
   })));
 }
 
@@ -269,8 +275,14 @@ function imagemDaCarta(L, i, lojaUrl) {
 
 function nomeNaLista(L, c, i, lojaUrl = "") {
   const liga = botaoLiga(c.liga);
-  return `<span class="nome-linha"><span class="qtd">${c.qtd} ×</span> <span class="nome-arte" data-arte="${esc(c.nome)}" data-imagem="${esc(imagemDaCarta(L, i, lojaUrl))}">${esc(c.nome)}</span>${liga}</span>`;
+  return `<span class="nome-linha"><span class="qtd">${c.qtd} ×</span> <span class="nome-arte" data-arte="${esc(c.nome)}" data-imagem="${esc(imagemDaCarta(L, i, lojaUrl))}">${esc(c.nome)}</span>${etiquetaEdicao(c.edicao)}${liga}</span>`;
 }
+
+// a loja não tem a edição pedida: o preço é de outra edição
+const OUTRA_DICA = "Esta loja não tem a edição pedida: o preço é de outra edição";
+const outraEdicao = (cc, c) => (cc.outra ? `<span class="outra-ed" title="${esc(OUTRA_DICA)} (${esc(c.edicao.texto)})">outra edição</span>` : "");
+// linha no formato de colar, com a edição pedida (para buscar de novo do mesmo jeito)
+const linhaDeLista = (n, c) => `${n} ${c.nome}${c.edicao && c.edicao.codigos.length ? ` (${c.edicao.codigos[0].toUpperCase()})` : ""}`;
 
 const textoOferta = (o) => [o.idioma, o.qualidade, o.extras, o.edicao].filter(Boolean).join(", ");
 const textoPartes = (cc) => cc.partes.map((p) => `${p.n} × ${dinheiro(p.preco)} (${textoOferta(p.o)})`).join(" + ");
@@ -403,7 +415,7 @@ function porQueDemora(L, agora, ativas) {
     `uma carta a cada ${cfg.lista_pausa} em cada loja (todas ao mesmo tempo).</div>`;
 }
 
-function celula(cc, melhor) {
+function celula(cc, melhor, c) {
   switch (cc.estado) {
     case "pendente": return '<td class="cel pendente">…</td>';
     case "nao_verificada": return '<td class="cel nao-verif" title="A busca parou antes de chegar nesta carta">não verificada</td>';
@@ -411,15 +423,17 @@ function celula(cc, melhor) {
     case "nao_tem": return '<td class="cel nao-tem">não tem</td>';
     case "sem_preco": return `<td class="cel sem-preco" data-abrir-cel="${esc(cc.url)}" title="A loja tem a carta, mas o preço não foi lido.\nClique para abrir a página da carta nesta loja">tem · preço ? <span class="seta-abrir">↗</span></td>`;
   }
-  const dica = `${textoPartes(cc)} = ${dinheiro(cc.custo)}${cc.estado === "parcial" ? ` (a loja só tem ${cc.tem})` : ""}`;
+  const dica = `${cc.outra ? OUTRA_DICA + ".\n" : ""}${textoPartes(cc)} = ${dinheiro(cc.custo)}${cc.estado === "parcial" ? ` (a loja só tem ${cc.tem})` : ""}`;
   const un = cc.estado === "parcial" ? `<span class="falta">tem ${cc.tem}</span>` : `<span class="un">${cc.tem} un.</span>`;
-  return `<td class="cel ${cc.estado}${melhor ? " melhor" : ""}" data-abrir-cel="${esc(cc.url)}" title="${esc(dica)}${melhor ? "\nMais barata para esta carta" : ""}\nClique para abrir a página da carta nesta loja">
-    <div class="cel-linha"><span class="preco">${dinheiro(cc.menor)}</span>${un}<span class="seta-abrir">↗</span></div>${detalhesOferta(cc.primeira)}</td>`;
+  return `<td class="cel ${cc.estado}${melhor ? " melhor" : ""}${cc.outra ? " outra" : ""}" data-abrir-cel="${esc(cc.url)}" title="${esc(dica)}${melhor ? "\nMais barata para esta carta" : ""}\nClique para abrir a página da carta nesta loja">
+    <div class="cel-linha"><span class="preco">${dinheiro(cc.menor)}</span>${un}<span class="seta-abrir">↗</span></div>${detalhesOferta(cc.primeira)}${outraEdicao(cc, c)}</td>`;
 }
 
-// url da loja mais barata para a carta i, entre as que têm a quantidade toda (null se só uma ou nenhuma tem)
+// url da loja mais barata para a carta i, entre as que têm a quantidade toda (null se só uma ou nenhuma tem).
+// Com a edição pedida, as lojas que só têm outra edição só contam se nenhuma tiver a pedida.
 function melhorLoja(L, cs, i) {
-  const completas = L.lojas.filter((l) => cs[i][l.url].estado === "completa");
+  let completas = L.lojas.filter((l) => cs[i][l.url].estado === "completa");
+  if (completas.some((l) => !cs[i][l.url].outra)) completas = completas.filter((l) => !cs[i][l.url].outra);
   return completas.length > 1 ? completas.reduce((a, b) => (cs[i][b.url].custo < cs[i][a.url].custo ? b : a)).url : null;
 }
 
@@ -431,7 +445,7 @@ function vistaPorCarta(L, cs) {
     const classes = [nenhuma ? "ninguem" : "", comprada(L, c) ? "comprada" : ""].filter(Boolean).join(" ");
     return `<tr class="${classes}"><td class="carta-lista" data-carta-lista="${i}" title="Ver as edições desta carta em cada loja">
         <span class="com-comprei">${botaoComprei(L, c, i)}${nomeNaLista(L, c, i)}</span></td>
-      ${L.lojas.map((l) => celula(cs[i][l.url], l.url === melhor)).join("")}</tr>`;
+      ${L.lojas.map((l) => celula(cs[i][l.url], l.url === melhor, c)).join("")}</tr>`;
   }).join("");
   const totais = L.lojas.map((l) => {
     const cc = cs.map((x) => x[l.url]);
@@ -460,7 +474,8 @@ function vistaPorLoja(L, cs) {
     const urls = [...new Set(tem.flatMap((x) => x.cc.urls || []))];
     const linhas = tem.map(({ c, i, cc }) => {
       const qtd = cc.estado === "sem_preco" ? `${c.qtd} × ?`
-        : (cc.estado === "parcial" ? `<div><span class="falta">só ${cc.leva} de ${c.qtd}</span></div>` : "") +
+        : (cc.outra ? `<div>${outraEdicao(cc, c)}</div>` : "") +
+          (cc.estado === "parcial" ? `<div><span class="falta">só ${cc.leva} de ${c.qtd}</span></div>` : "") +
           cc.partes.map((p) => `<div class="parte" title="${esc(p.o.edicao || "")}"><span class="parte-qtd">${p.n} × ${dinheiro(p.preco)}</span>${detalhesOferta(p.o)}</div>`).join("");
       return `<tr><td class="carta-lista" data-carta-lista="${i}" title="Ver as edições desta carta">${nomeNaLista(L, c, i, l.url)}</td>
         <td class="partes">${qtd}</td><td class="preco">${melhorLoja(L, cs, i) === l.url ? '<span class="estrela" title="Mais barata para esta carta, entre as lojas que têm a quantidade toda">★</span> ' : ""}${cc.custo != null ? dinheiro(cc.custo) : "—"}</td>
@@ -536,10 +551,13 @@ function vistaCarrinho(L, cs) {
   const frete = Math.max(0, Number(cfg.frete) || 0);
   const ativas = L.lojas.filter((l) => !fora[l.url]);
   const lojas = ativas.map((l) => ({ url: l.url, frete: l.padrao ? 0 : frete }));
-  const unidades = L.cartas.map((_, i) => Object.fromEntries(ativas.map((l) => {
-    const cc = cs[i][l.url];
-    return [l.url, ["completa", "parcial"].includes(cc.estado) ? cc.partes : []];
-  })));
+  const unidades = L.cartas.map((_, i) => {
+    const temPedida = ativas.some((l) => ["completa", "parcial"].includes(cs[i][l.url].estado) && !cs[i][l.url].outra);
+    return Object.fromEntries(ativas.map((l) => {
+      const cc = cs[i][l.url];
+      return [l.url, ["completa", "parcial"].includes(cc.estado) && !(temPedida && cc.outra) ? cc.partes : []];
+    }));
+  });
   const { melhor, semEscolha } = montarCarrinho(L.cartas, unidades, lojas);
 
   // o que cada loja leva
@@ -579,7 +597,8 @@ function vistaCarrinho(L, cs) {
     const corpo = linhas.map(({ i, partes }) => {
       const c = L.cartas[i];
       const aqui = partes.reduce((s, p) => s + p.n, 0);
-      const divide = aqui < c.qtd ? `<div><span class="cr-divide">${aqui} de ${c.qtd} aqui</span></div>` : "";
+      const divide = (aqui < c.qtd ? `<div><span class="cr-divide">${aqui} de ${c.qtd} aqui</span></div>` : "") +
+        (cs[i][l.url].outra ? `<div>${outraEdicao(cs[i][l.url], c)}</div>` : "");
       const sub = partes.reduce((s, p) => s + p.n * p.preco, 0);
       return `<tr><td class="carta-lista" data-carta-lista="${i}" title="Ver as edições desta carta em cada loja">${nomeNaLista(L, c, i, l.url)}</td>
         <td class="partes">${divide}${partes.map((p) => `<div class="parte" title="${esc(p.o.edicao || "")}"><span class="parte-qtd">${p.n} × ${dinheiro(p.preco)}</span>${detalhesOferta(p.o)}</div>`).join("")}</td>
@@ -613,7 +632,7 @@ function vistaCarrinho(L, cs) {
       : "nenhuma loja tem";
     faltam.push({ c, falta: c.qtd - leva, porque });
   });
-  ultimoCarrinho.faltam = faltam.map((x) => `${x.falta} ${x.c.nome}`).join("\n");
+  ultimoCarrinho.faltam = faltam.map((x) => linhaDeLista(x.falta, x.c)).join("\n");
   const faltaTxt = faltam.length ? `<div class="faltando-lista cr-faltam"><span class="fl-texto">${faltam.length === 1 ? "1 carta não entra" : `${faltam.length} cartas não entram`} no carrinho:
       ${faltam.map((x) => `<b>${esc(x.c.nome)}</b> (${esc(x.porque)})`).join(", ")}</span>
     <button class="btn pequeno" data-copiar-carrinho title="Copia o que falta comprar, no formato de lista (quantidade e nome)">📋 Copiar lista de faltantes</button></div>` : "";
@@ -627,8 +646,11 @@ function resumirLista() {
   const L = tela.lista;
   const cs = contas();
   const n = L.cartas.length;
-  const completas = cs.filter((x) => L.lojas.some((l) => x[l.url].estado === "completa")).length;
-  const linhas = [{ texto: `Lista de ${plural(n, "carta", "cartas")}: ${completas} ${completas === 1 ? "tem" : "têm"} a quantidade toda em alguma loja.` +
+  const completa = (x, outra) => L.lojas.some((l) => x[l.url].estado === "completa" && Boolean(x[l.url].outra) === outra);
+  const completas = cs.filter((x) => completa(x, false)).length;
+  const soOutra = cs.filter((x) => !completa(x, false) && completa(x, true)).length;  // só em outra edição que a pedida
+  const linhas = [{ texto: `Lista de ${plural(n, "carta", "cartas")}: ${completas} ${completas === 1 ? "tem" : "têm"} a quantidade toda em alguma loja` +
+    (soOutra ? ` (e ${soOutra} só em outra edição que a pedida).` : ".") +
     (L.cancelada ? " (busca cancelada: parte das cartas não foi verificada)" : ""), tipo: "principal" }];
   const paradas = L.lojas.filter((l) => L.estado[l.url].desistiu && !L.cancelada);
   if (paradas.length) linhas.push({ texto: `⚠ ${paradas.map((l) => l.nome).join(", ")}: pediu para ir devagar várias vezes e a busca parou ali. Tente de novo mais tarde.`, tipo: "aviso" });
@@ -672,6 +694,7 @@ function abrirCartaDaLista(i) {
   const t = novaTela();
   t.sid = -1;
   t.carta = c.nome;
+  t.edicao = c.edicao || null;
   t.nomes = [];  // a lista já só guardou os itens com o nome exato
   for (const l of L.lojas) {
     const loja = { nome: l.nome, url: l.url, cor: l.cor, cor2: l.cor2, logo: l.logo, padrao: l.padrao };
@@ -719,7 +742,7 @@ function cliqueNaLista(e) {
   }
   const queFaltaBtn = e.target.closest("[data-copiar-que-falta]");
   if (queFaltaBtn) {
-    const texto = queFalta(L).map((c) => `${c.qtd} ${c.nome}`).join("\n");
+    const texto = queFalta(L).map((c) => linhaDeLista(c.qtd, c)).join("\n");
     copiarNoBotao(queFaltaBtn, texto, "✓ Copiado! Cole nas anotações ou em 📝 Lista", queFaltaBtn.textContent);
     return true;
   }
@@ -745,7 +768,7 @@ function cliqueNaLista(e) {
   }
   const faltando = e.target.closest("[data-copiar-faltando]");
   if (faltando) {
-    const texto = cartasFaltando(L, contas()).map((c) => `${c.qtd} ${c.nome}`).join("\n");
+    const texto = cartasFaltando(L, contas()).map((c) => linhaDeLista(c.qtd, c)).join("\n");
     copiarNoBotao(faltando, texto, "✓ Copiado! Cole nas suas anotações", "📋 Copiar lista de faltantes");
     return true;
   }
@@ -755,7 +778,7 @@ function cliqueNaLista(e) {
     const texto = L.cartas.map((c, i) => {
       const cc = cs[i][url];
       if (cc.estado === "completa" || cc.estado === "pendente") return "";
-      return `${cc.estado === "parcial" ? c.qtd - cc.leva : c.qtd} ${c.nome}`;
+      return linhaDeLista(cc.estado === "parcial" ? c.qtd - cc.leva : c.qtd, c);
     }).filter(Boolean).join("\n");
     copiarNoBotao(copiar, texto, "✓ Copiado", "Copiar o que falta", 1800);
     return true;

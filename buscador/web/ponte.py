@@ -19,7 +19,7 @@ import time
 import webbrowser
 from concurrent.futures import ThreadPoolExecutor
 
-from buscador import __version__, atualizacao, lista, nomes, rede
+from buscador import __version__, atualizacao, edicao, lista, nomes, rede
 from buscador.armazenamento import (
     default_name,
     host_key,
@@ -274,8 +274,9 @@ class Ponte:
         return nomes.BASE.sugerir(texto if isinstance(texto, str) else "")
 
     def parecidos(self, texto):
-        """"Você quis dizer": nomes parecidos quando o texto não está em nenhum nome de carta."""
-        return nomes.BASE.parecidos(texto if isinstance(texto, str) else "")
+        """"Você quis dizer": nomes parecidos quando o texto não está em nenhum nome de carta.
+        A edição pedida no fim ("Sol Ring (CMM)") não conta."""
+        return nomes.BASE.parecidos(edicao.separar(texto)[0] if isinstance(texto, str) else "")
 
     def abrir(self, urls):
         for u in urls if isinstance(urls, list) else [urls]:
@@ -317,7 +318,10 @@ class Ponte:
             return self._sid
 
     def buscar(self, carta, exato, limite):
-        """Começa a busca nas lojas marcadas. Devolve {sid, lojas} ou {erro}."""
+        """Começa a busca nas lojas marcadas. Devolve {sid, carta, edicao, liga, lojas} ou {erro}.
+
+        Com a edição no fim ("Sol Ring (CMM)"), a loja é buscada só pelo nome, e "edicao" diz à página
+        quais ofertas são da edição pedida (ela separa; a busca é a mesma)."""
         carta = clean_card_name(carta or "")
         lojas = self._marcadas()
         if not carta:
@@ -326,6 +330,10 @@ class Ponte:
             return {"erro": "Marque ao menos uma loja."}
         if not HAS_SCRAPING:
             return {"erro": "sem_bibliotecas"}
+        nome, codigos = edicao.separar(carta)
+        ed = edicao.para_pagina(codigos)
+        if ed:
+            carta = f"{nome} ({ed['texto']})"  # como a página mostra e guarda no histórico
         try:
             limite = max(0, min(MAX_AUTO_LIMIT, int(limite)))
         except (TypeError, ValueError):
@@ -359,7 +367,7 @@ class Ponte:
                 self._postar = postar  # o botão "Carregar todos os preços" usa o mesmo caminho
 
         def nomes_job():
-            nomes, ok = resolve_names(carta)
+            nomes, ok = resolve_names(nome)
             caixa_nomes["names"] = nomes
             nomes_prontos.set()
             self._publicar_nomes(sid, nomes, ok)
@@ -367,11 +375,11 @@ class Ponte:
         def loja_job(loja):
             rede.ao_usar_navegador(lambda: self._enviar("verificando", sid, loja["url"]))
             try:
-                res = safe_search(loja, carta)
-                if res.status == "none" and frente(carta) and not ctl.stop.is_set():
+                res = safe_search(loja, nome)
+                if res.status == "none" and frente(nome) and not ctl.stop.is_set():
                     # carta de duas faces: a loja escreve só a frente; tenta com ela, depois da pausa de sempre
                     time.sleep(random.uniform(0.8, 1.2))
-                    res = safe_search(loja, frente(carta))
+                    res = safe_search(loja, frente(nome))
             finally:
                 rede.ao_usar_navegador(None)
             with self._lock:
@@ -379,7 +387,7 @@ class Ponte:
                     return
                 self._resultados[loja["url"]] = res
                 nomes = self._nomes
-            self._enviar("result", sid, serializar.resultado(res, nomes, carta))
+            self._enviar("result", sid, serializar.resultado(res, nomes, nome))
             if limite > 0 and res.status == "found":
                 try:
                     auto_details(res, limite, ctl, exato, caixa_nomes, nomes_prontos, postar)
@@ -396,15 +404,17 @@ class Ponte:
         else:
             nomes_prontos.set()
         threading.Thread(target=trabalho, daemon=True).start()
-        return {"sid": sid, "carta": carta, "liga": liga_da_busca(carta),
-                "lojas": [{**self._loja_da_busca(s), "url_busca": build_search_url(s["url"], carta)} for s in lojas]}
+        return {"sid": sid, "carta": carta, "edicao": ed, "liga": liga_da_busca(nome),
+                "lojas": [{**self._loja_da_busca(s), "url_busca": build_search_url(s["url"], nome)} for s in lojas]}
 
     # ---- busca de uma lista inteira ------------------------------------------------------
     def ler_lista(self, texto):
-        """Lê a lista colada (sem buscar nada). Devolve {cartas: [{qtd, nome, basico}], ignoradas}.
-        A carta cujo nome não está na base de nomes ganha "parecidos" ("Você quis dizer", sem consulta)."""
+        """Lê a lista colada (sem buscar nada). Devolve {cartas: [{qtd, nome, basico, edicoes, edicao}], ignoradas}.
+        A carta cujo nome não está na base de nomes ganha "parecidos" ("Você quis dizer", sem consulta).
+        edicao: a edição pedida na linha, para a página (edicao.para_pagina), ou None."""
         lida = lista.ler_lista(texto if isinstance(texto, str) else "")
         for c in lida["cartas"]:
+            c["edicao"] = edicao.para_pagina(c["edicoes"])
             parecidos = nomes.BASE.quis_dizer(c["nome"])
             if parecidos:
                 c["parecidos"] = parecidos
@@ -417,19 +427,22 @@ class Ponte:
         return lista.trocar_nome(texto, nome, clean_card_name(novo))
 
     def buscar_lista(self, cartas):
-        """Começa a busca da lista nas lojas marcadas. cartas: [{qtd, nome}] (já sem as que a pessoa
-        tirou). Devolve {sid, cartas, lojas} ou {erro}. A busca só começa quando a página chama
+        """Começa a busca da lista nas lojas marcadas. cartas: [{qtd, nome, edicoes}] (já sem as que a
+        pessoa tirou). Devolve {sid, cartas, lojas} ou {erro}; cada carta volta com "edicao" (a edição
+        pedida, para a página separar as ofertas; a busca na loja é só pelo nome). A busca só começa quando a página chama
         comecar_lista(sid), depois de guardar a lista: assim nenhum resultado chega antes da hora.
         Os resultados chegam carta por carta, por loja."""
         vistas, limpas = set(), []
         for c in cartas or []:
             try:
                 nome, qtd = clean_card_name(str(c.get("nome") or "")), int(c.get("qtd") or 1)
+                codigos = edicao.limpar_codigos(c.get("edicoes"))
             except (AttributeError, TypeError, ValueError):
                 continue
             if nome and norm(nome) not in vistas:
                 vistas.add(norm(nome))
-                limpas.append({"qtd": max(1, min(999, qtd)), "nome": nome, "liga": liga_card_url(nome)})
+                limpas.append({"qtd": max(1, min(999, qtd)), "nome": nome, "liga": liga_card_url(nome),
+                               "edicoes": codigos, "edicao": edicao.para_pagina(codigos)})
         lojas = self._marcadas()
         if not limpas:
             return {"erro": "A lista não tem nenhuma carta para buscar."}
@@ -597,9 +610,9 @@ class Ponte:
     def nomes_exatos(self, carta, lojas):
         """A pessoa marcou "Apenas nome exato" depois da busca (ou numa busca do histórico).
         lojas: {url da loja: [nomes dos itens]}. Devolve {nomes, ok, marcas: {url: [bate?]}}."""
-        nomes, ok = resolve_names(carta)
+        nomes, ok = resolve_names(edicao.separar(carta)[0] if isinstance(carta, str) else "")
         with self._lock:
-            if norm(carta) == norm(self._carta):
+            if isinstance(carta, str) and norm(carta) == norm(self._carta):
                 self._nomes = nomes  # resultados que ainda chegarem desta busca já vêm marcados
         marcas = {url: [matches_exact(n, nomes) for n in itens] for url, itens in (lojas or {}).items()}
         return {"nomes": sorted(nomes), "ok": ok, "marcas": marcas}

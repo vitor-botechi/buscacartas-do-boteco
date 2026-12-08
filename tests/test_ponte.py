@@ -453,3 +453,29 @@ def test_comecar_lista_so_com_as_cartas_novas(ponte, lista_rapida, monkeypatch):
     ponte._janela.espera(lambda ev: "listafim" in [e[0] for e in ev])
     assert buscadas == ["Ilha"]
     assert [e[2]["i"] for e in ponte._janela.eventos if e[0] == "lista"] == [1]
+
+
+def test_buscar_com_a_edicao_busca_so_o_nome(ponte, monkeypatch):
+    buscas = []
+
+    def safe_search(store, card):
+        buscas.append(card)
+        return StoreResult(store, "https://busca/" + card, "none")
+
+    monkeypatch.setattr(ponte_mod, "safe_search", safe_search)
+    r = ponte.buscar("sol ring (cmm) 410", False, 0)
+    ponte._janela.espera(lambda ev: any(e[0] == "result" for e in ev))
+    assert buscas == ["sol ring"]
+    assert r["carta"] == "sol ring (CMM)"
+    assert r["edicao"] == {"codigos": ["cmm"], "nomes": ["commander masters"], "texto": "CMM"}
+    assert r["liga"].endswith("card=Sol%20Ring") and r["lojas"][0]["url_busca"].endswith("busca=sol+ring&txt_estoque=1&txt_order=3&txt_limit=120&page=1")
+    assert ponte.buscar("Sol Ring (Human)", False, 0)["edicao"] is None  # não é edição
+
+
+def test_lista_com_a_edicao(ponte, lista_rapida):
+    lida = ponte.ler_lista("1 Sol Ring (CMM) 410\n2 Ilha")
+    assert lida["cartas"][0]["edicao"]["texto"] == "CMM" and lida["cartas"][1]["edicao"] is None
+    r = ponte.buscar_lista([{"qtd": 1, "nome": "Sol Ring", "edicoes": ["cmm", "<x>"]}, {"qtd": 2, "nome": "Ilha"}])
+    assert [c["edicoes"] for c in r["cartas"]] == [["cmm"], []]
+    assert r["cartas"][0]["edicao"]["nomes"] == ["commander masters"] and r["cartas"][1]["edicao"] is None
+    ponte.cancelar()
