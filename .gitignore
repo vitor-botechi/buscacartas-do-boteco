@@ -20,6 +20,10 @@ debug_*.html
 # Geração do instalador
 build/
 dist/
+.venv-exe/
+
+# Preferências do Claude Code de cada pessoa (as skills do projeto são versionadas)
+.claude/settings.local.json
 
 # Editor / sistema
 .vscode/
