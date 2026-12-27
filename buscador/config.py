@@ -33,6 +33,10 @@ MAX_AUTO_LIMIT = 10         # teto do controle na tela
 AUTO_TOTAL_CAP = 24         # no máximo N páginas de produto por busca, somando todas as lojas
 AUTO_DELAY = 0.8            # segundos entre páginas da MESMA loja (mais um pouco de aleatoriedade)
 BLOCK_COOLDOWN = 8          # segundos de espera, depois de uma loja limitar as requisições, para tentar de novo
+# Loja que recusa a BUSCA por excesso de pedidos (429 "Access denied" do Cloudflare): por este tanto de segundos,
+# as buscas nela respondem "pediu um tempo" sem pedir nada ao site. É a 1ª espera da lista (LISTA_RETOMAR): o
+# bloqueio dura ~25 s (30/11/2026), e em 27/12/2026 as 5 lojas voltaram ~30 s depois.
+LOJA_PAUSA = 25
 CACHE_TTL = 300             # segundos que uma página de produto lida fica guardada
 HISTORY_MAX = 10            # quantas buscas o Voltar/Avançar lembram
 STALE_AFTER = 30 * 60       # resultados guardados mais velhos que isto (30 min) são refeitos ao voltar/avançar

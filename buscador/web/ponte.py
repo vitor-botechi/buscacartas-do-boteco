@@ -372,8 +372,20 @@ class Ponte:
             nomes_prontos.set()
             self._publicar_nomes(sid, nomes, ok)
 
+        def verificando(loja):
+            # a loja que a lista longa mandou pela janela não pediu nada: segue como "Buscando…"
+            if rede.pediu_verificacao(loja):
+                self._enviar("verificando", sid, loja["url"])
+
         def loja_job(loja):
-            rede.ao_usar_navegador(lambda: self._enviar("verificando", sid, loja["url"]))
+            janela_do_navegador.cancelar_se(lambda: sid != self._sid)  # outra busca larga a página desta
+            try:
+                buscar_na_loja(loja)
+            finally:
+                janela_do_navegador.cancelar_se(None)
+
+        def buscar_na_loja(loja):
+            rede.ao_usar_navegador(lambda: verificando(loja))
             try:
                 res = safe_search(loja, nome)
                 if res.status == "none" and frente(nome) and not ctl.stop.is_set():
@@ -487,6 +499,7 @@ class Ponte:
 
             rede.ao_usar_navegador(verificando)
             janela_do_navegador.ao_mostrar_verificacao(mostrou_verificacao)
+            janela_do_navegador.cancelar_se(ctl.stop.is_set)
             try:
                 with self._lock:
                     freio = self._freios.setdefault(loja["url"], lista.Freio())
@@ -499,6 +512,7 @@ class Ponte:
             finally:
                 rede.ao_usar_navegador(None)
                 janela_do_navegador.ao_mostrar_verificacao(None)
+                janela_do_navegador.cancelar_se(None)
 
         def comecar(buscar):
             # buscar: {url da loja: [posições das cartas a buscar]}; loja que não aparece busca todas
@@ -580,10 +594,12 @@ class Ponte:
                 return {"total": 0, "restantes": 0}
             self._carregando.add(loja_url)
             carregando = self._carregando
+            sid = self._sid
 
         lote = AutoCtl(AUTO_TOTAL_CAP, stop=ctl.stop)  # nova busca ou bloqueio param este lote também
 
         def trabalho():
+            janela_do_navegador.cancelar_se(lambda: sid != self._sid)
             try:
                 load_items(res.store, todo, lote, postar)
             except Exception:  # noqa: BLE001 - um extra; nunca derruba o programa

@@ -484,6 +484,30 @@ def test_nomes_so_consulta_as_cartas_pedidas():
     assert consultadas == ["B"] and nomes.de(0) == {"a"} and nomes.de(1) == {"b!"}
 
 
+def test_cancelar_com_a_pagina_aberta_nao_conta_como_bloqueio(monkeypatch):
+    # a janela larga a página da lista cancelada e devolve "blocked": a loja não barrou nada
+    parar, freio = threading.Event(), lista.Freio()
+
+    def busca(loja, carta, paginas):
+        parar.set()
+        return StoreResult(loja, "", "blocked")
+
+    monkeypatch.setattr(lista, "safe_search", busca)
+    nomes = Nomes(["A", "B"], lambda c: ({c.lower()}, True), parar)
+    nomes.trabalhar()
+    lista.buscar_na_loja(LOJA, ["A", "B"], nomes, parar, lambda *a: None, freio=freio)
+    assert (freio.tentativa, freio.falta()) == (0, 0)
+
+
+def test_lista_longa_continua_na_janela_depois_de_um_bloqueio(monkeypatch):
+    mandadas = []
+    monkeypatch.setattr(lista.rede, "ir_pelo_navegador", lambda loja: mandadas.append(1) or True)
+    respostas = ["blocked"] + ["none"] * lista.LISTA_NAVEGADOR_A_PARTIR
+    monkeypatch.setattr(lista, "safe_search", lambda loja, carta, paginas: StoreResult(loja, "", respostas.pop(0)))
+    rodar([f"Carta {n}" for n in range(lista.LISTA_NAVEGADOR_A_PARTIR)])
+    assert mandadas == [1, 1]
+
+
 def test_lista_longa_vai_pelo_navegador_desde_o_comeco(monkeypatch):
     from buscador.config import LISTA_NAVEGADOR_A_PARTIR
     mandadas = []
