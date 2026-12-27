@@ -28,6 +28,16 @@ def registros_de_teste(tmp_path, monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def lojas_sem_pausa():
+    """A pausa de uma loja que recusou a busca (429) não passa de um teste para o outro."""
+    from buscador import rede
+
+    rede._pausa_ate.clear()
+    yield
+    rede._pausa_ate.clear()
+
+
+@pytest.fixture(autouse=True)
 def scryfall_em_disco_de_teste(tmp_path, monkeypatch):
     """As respostas guardadas do Scryfall vão para um arquivo temporário de cada teste, nunca para o
     scryfall.json de verdade."""

@@ -11,7 +11,7 @@ except ImportError:  # sem a biblioteca a busca interna fica desligada (ver HAS_
     requests = None
 
 from buscador.armazenamento import host_key
-from buscador.config import CACHE_TTL, HEADERS, MAX_PAGES, PAGE_SIZE, TIMEOUT, app_dir
+from buscador.config import CACHE_TTL, HEADERS, LOJA_PAUSA, MAX_PAGES, PAGE_SIZE, TIMEOUT, app_dir
 from buscador.lojas.ligamagic import (
     BLOCK_MARKERS,
     is_challenge,
@@ -89,8 +89,10 @@ def safe_search(store, card, max_pages=MAX_PAGES):
 
 
 # ---- navegador do programa (web/navegador.py) ------------------------------------------------------
-# Lojas que pediram a verificação do Cloudflare nesta sessão: os pedidos seguintes vão direto pelo
-# navegador do programa (o pedido simples só repetiria a verificação).
+# Lojas que pediram a verificação do Cloudflare: os pedidos seguintes vão direto pelo navegador do programa
+# (o pedido simples só repetiria a verificação). Se pela janela a loja recusar por excesso de pedidos, ou a
+# página não carregar, a loja sai daqui e o próximo pedido volta a ser o simples (`_voltar_ao_simples`):
+# antes ela ficava presa à janela até o programa fechar.
 _navegador = None
 _pelo_navegador = set()
 _pediram = set()  # lojas que pediram a verificação num pedido simples (as outras foram mandadas antes)
@@ -104,6 +106,7 @@ def usar_navegador(navegador, sempre=False):
     _navegador, _sempre = navegador, sempre
     _pelo_navegador.clear()
     _pediram.clear()
+    _pausa_ate.clear()
 
 
 _sempre = False
@@ -116,8 +119,8 @@ def pelo_navegador(store):
 
 def ir_pelo_navegador(store):
     """Manda a loja pelo navegador do programa desde já, sem esperar que ela peça a verificação (busca de
-    lista longa: pelo pedido simples, a verificação vem depois de ~6 pedidos). Vale até o fim da sessão,
-    como para a loja que pediu. False se o navegador do programa não está ligado."""
+    lista longa: pelo pedido simples, a verificação vem depois de ~6 pedidos). Vale até a loja recusar por
+    excesso de pedidos, como para a loja que pediu (a lista manda de novo). False se o navegador do programa não está ligado."""
     if _navegador is None:
         return False
     host = host_key(store["url"])
@@ -125,7 +128,7 @@ def ir_pelo_navegador(store):
         _pelo_navegador.add(host)
         anotar = getattr(_navegador, "anotar", None)
         if anotar:
-            anotar(f"[{store.get('name', '')}] lista longa: vai pelo navegador desde o 1º pedido")
+            anotar(f"[{store.get('name', '')}] lista longa: vai pelo navegador, sem esperar a verificação")
     return True
 
 
@@ -148,8 +151,49 @@ def _pelo_nav(nav, store, url):
     return nav.obter(url, store.get("name", ""), prioridade=0 if busca else 1)
 
 
+# ---- loja que pediu um tempo (429) -----------------------------------------------------------------
+_pausa_ate = {}  # loja -> até quando as buscas nela não saem (time.monotonic)
+
+
+class SemPedido:
+    """Resposta de uma busca que nem saiu: a loja acabou de recusar por excesso de pedidos."""
+
+    def __init__(self, url):
+        self.text, self.url, self.status_code, self.headers, self.motivo = "", url, 429, {}, ""
+
+
+def falta_pausa(store):
+    """Segundos que faltam da pausa da loja (0 = pode buscar; sobra de menos de 1 s conta como zero)."""
+    falta = _pausa_ate.get(host_key(store["url"]), 0) - time.monotonic()
+    return falta if falta >= 1 else 0
+
+
+def _voltar_ao_simples(store):
+    host = host_key(store["url"])
+    _pelo_navegador.discard(host)
+    _pediram.discard(host)
+
+
 def get(store, url):
-    """Pede a página `url` da loja: direto ou, se a loja pediu a verificação de segurança, pelo navegador."""
+    """Pede a página `url` da loja: direto ou, se a loja pediu a verificação de segurança, pelo navegador.
+
+    A busca recusada por excesso de pedidos (429, sem verificação) começa uma pausa de LOJA_PAUSA segundos,
+    em que as buscas nesta loja não saem (SemPedido): insistir só prolonga o bloqueio. As páginas de produto
+    têm a pausa delas (BLOCK_COOLDOWN)."""
+    busca = "view=ecom/itens" in url
+    if busca and falta_pausa(store):
+        return SemPedido(url)
+    r = _pedir(store, url)
+    if r.status_code == 429 and not is_challenge(r.text, getattr(r, "headers", None)):
+        if busca:
+            _pausa_ate[host_key(store["url"])] = time.monotonic() + LOJA_PAUSA
+        _voltar_ao_simples(store)
+    elif getattr(r, "motivo", "") == "travou":
+        _voltar_ao_simples(store)
+    return r
+
+
+def _pedir(store, url):
     nav = _navegador
     host = host_key(store["url"])
     if nav is not None and (_sempre or host in _pelo_navegador):
@@ -179,7 +223,8 @@ def search_store(store, card, max_pages=MAX_PAGES):
     except requests.RequestException as e:
         return StoreResult(store, url, "error", msg=str(e)[:120])
 
-    save_debug(store, url, r)
+    if not isinstance(r, SemPedido):
+        save_debug(store, url, r)
     prod = product_from_page(r.text, r.url)
     if prod:
         name, purl, offers, pstatus = prod
@@ -191,8 +236,10 @@ def search_store(store, card, max_pages=MAX_PAGES):
 
     if not items:
         if r.status_code in (403, 429, 503) or any(m in text for m in BLOCK_MARKERS):
-            # "verificacao": desafio do Cloudflare para esta conexão (não passa com o tempo); "": limite de pedidos
-            motivo = "verificacao" if is_challenge(r.text, getattr(r, "headers", None)) else ""
+            # "verificacao": desafio do Cloudflare para esta conexão (não passa com o tempo); "limite": excesso
+            # de pedidos (passa em alguns segundos); "travou": a página não carregou na janela; "": outra recusa
+            motivo = ("verificacao" if is_challenge(r.text, getattr(r, "headers", None))
+                      else getattr(r, "motivo", "") or ("limite" if r.status_code == 429 else ""))
             return StoreResult(store, url, "blocked", msg=motivo, http=r.status_code)
         # página de busca válida (tem o filtro de estoque) e sem produtos = não tem a carta
         if "txt_estoque" in r.text or any(p in text for p in NONE_PHRASES):

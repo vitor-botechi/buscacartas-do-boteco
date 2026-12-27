@@ -104,7 +104,7 @@ def test_limite_de_pedidos_nao_e_verificacao(lojas_falsas):
     respostas, _ = lojas_falsas
     respostas["busca="] = RespostaFalsa("<html><body>Too many requests</body></html>", status_code=429)
     res = rede.search_store(LOJA, "Sol Ring")
-    assert (res.status, res.msg, res.http) == ("blocked", "", 429)
+    assert (res.status, res.msg, res.http) == ("blocked", "limite", 429)
 
 
 def test_erro_inesperado_nao_trava_a_busca(lojas_falsas, monkeypatch):

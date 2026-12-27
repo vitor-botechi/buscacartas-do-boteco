@@ -52,7 +52,9 @@ function visualDaLoja(l) {
 }
 // lojas que pediram a verificação de segurança do site (lidas pelo navegador do programa, mais devagar)
 function linhaVerificacao() {
-  const nomes = (tela.verificadas || []).map((u) => tela.res[u] && tela.res[u].loja.nome).filter(Boolean);
+  // a que pediu um tempo ou não carregou já diz isso na comanda: não há mais verificação nenhuma
+  const nomes = (tela.verificadas || []).map((u) => tela.res[u]).filter((r) => r && !["limite", "travou"].includes(r.msg))
+    .map((r) => r.loja.nome);
   if (!nomes.length) return [];
   return [{ texto: `🛡 ${juntarNomes(nomes)} ${nomes.length === 1 ? "pediu" : "pediram"} uma verificação de segurança do site: `
     + "a leitura vai pelo navegador do programa e demora um pouco mais.", tipo: "dica" }];
@@ -453,9 +455,11 @@ function textoStatus(r) {
       return ["exato", `Nenhum com o nome exato (${r.itens.length} parecidos escondidos)`];
     case "soldout": return ["soldout", "Cadastrada, mas indisponível"];
     case "none": return ["none", "Não encontrada"];
-    case "blocked": return ["blocked", r.msg === "verificacao"
-      ? "⚠ Verificação do site não concluída: busque de novo ou abra no navegador"
-      : "⚠ A loja bloqueou a leitura: tente novamente em alguns segundos ou abra no navegador"];
+    case "blocked": return ["blocked", {
+      verificacao: "⚠ Verificação do site não concluída: busque de novo ou abra no navegador",
+      limite: "⚠ A loja pediu um tempo: espere uns 30 segundos e busque de novo",
+      travou: "⚠ A página da loja não carregou: busque de novo ou abra no navegador",
+    }[r.msg] || "⚠ A loja bloqueou a leitura: tente novamente em alguns segundos ou abra no navegador"];
     case "unknown": return ["unknown", r.loja.padrao ? "⚠ Não consegui ler: abra no navegador"
       : "⚠ Não consegui ler os resultados: confira se o link da loja está certo ou abra no navegador"];
     default: return ["error", (r.loja.padrao ? "⚠ Não consegui acessar o site: abra no navegador"
@@ -789,6 +793,9 @@ function resumir() {
   if (conferir) linhas.push({ texto: `⚠ ${plural(conferir, "loja não pôde ser lida", "lojas não puderam ser lidas")}: confira no navegador.`, tipo: "aviso" });
   if (rs.some((r) => r.status === "blocked" && r.msg === "verificacao")) {
     linhas.push({ texto: "A proteção do site (Cloudflare) pediu uma verificação que não foi concluída. Busque de novo e, se a janela da loja pedir, marque “Confirme que é humano”.", tipo: "dica" });
+  }
+  if (rs.some((r) => r.status === "blocked" && r.msg === "limite")) {
+    linhas.push({ texto: "“Pediu um tempo” é o limite de pedidos do site, comum depois de muitas buscas seguidas. Não há verificação para clicar: é só esperar.", tipo: "dica" });
   }
   linhas.push(...linhaVerificacao());
   if (tela.exato && tela.nomes && !tela.nomesOk) linhas.push({ texto: "⚠ Scryfall indisponível: filtrando só pelo texto digitado.", tipo: "aviso" });

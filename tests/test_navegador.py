@@ -375,7 +375,7 @@ def test_loja_mandada_antes_vai_pelo_navegador_sem_pedido_simples(com_navegador)
     assert rede.ir_pelo_navegador(LOJA) is True
     rede.get(LOJA, "https://www.loja.example/1")
     assert pedidos == [] and nav.pedidos == ["https://www.loja.example/1"]
-    assert nav.notas == ["[Loja Teste] lista longa: vai pelo navegador desde o 1º pedido"]
+    assert nav.notas == ["[Loja Teste] lista longa: vai pelo navegador, sem esperar a verificação"]
     assert not rede.pediu_verificacao(LOJA)  # foi mandada: a loja não pediu nada
 
 
@@ -399,3 +399,151 @@ def test_avisa_quando_a_janela_aparece_com_a_verificacao():
     finally:
         nav_mod.ao_mostrar_verificacao(None)
     assert avisos == [1]
+
+
+# ---- janela travada, busca trocada e volta ao pedido simples (27/12/2026) ----------------------------
+NA_ANTERIOR = {"velha": True}
+SEM_IMAGEM = {"velha": False, "pronta": False, "texto": True, "desafio": False}
+BUSCA = "https://www.loja.example/?view=ecom/itens&busca="
+
+
+def test_janela_que_nao_carrega_e_descartada_e_a_proxima_leitura_abre_outra():
+    presa, nova = JanelaFalsa([NA_ANTERIOR]), JanelaFalsa([PRONTA])
+    destruidas = []
+    presa.destroy = lambda: (destruidas.append(1), presa.events.ao_fechar())  # o pywebview avisa que fechou
+    janelas, notas, rel = [presa, nova], [], Relogio()
+    nav = NavegadorDaLoja(criar=lambda titulo, url: janelas.pop(0), agora=rel.agora, dormir=rel.dormir,
+                          anotar=notas.append)
+    r = nav.obter(BUSCA + "a", "Loja Teste")
+    assert (r.status_code, r.motivo, destruidas) == (403, "travou", [1])
+    assert rel.t < nav_mod.ESPERA_CARREGAR + 1
+    assert not any("a pessoa fechou" in n for n in notas)
+    assert nav.obter(BUSCA + "a", "Loja Teste").status_code == 200  # o mesmo endereço, numa janela nova
+    assert nova.abertas == []  # nasceu já com o endereço: sem página em branco
+
+
+def test_endereco_a_que_a_propria_pagina_levou_tambem_passa_pela_pagina_em_branco():
+    janela = JanelaFalsa([{**PRONTA, "url": "https://www.loja.example/b"}])
+    nav, _ = navegador_com(janela)
+    assert nav.obter("https://www.loja.example/a").url == "https://www.loja.example/b"
+    nav.obter("https://www.loja.example/b")  # a janela já está nele: sem a página em branco, nada carregaria
+    assert janela.abertas == ["about:blank", "https://www.loja.example/b"]
+
+
+def test_pagina_com_imagem_que_nao_chega_e_lida_pelo_texto():
+    janela = JanelaFalsa([SEM_IMAGEM])
+    nav, rel = navegador_com(janela)
+    assert nav.obter(BUSCA + "a").status_code == 200
+    assert nav_mod.ESPERA_RECURSOS <= rel.t < nav_mod.ESPERA_RECURSOS + 1
+
+
+def test_html_que_nao_vem_na_hora_e_pedido_de_novo():
+    janela = JanelaFalsa([PRONTA])
+    respostas = ["", TimeoutError(), "<html>loja</html>"]
+    original = janela.evaluate_js
+
+    def avaliar(script):
+        if script != "document.documentElement.outerHTML":
+            return original(script)
+        r = respostas.pop(0)
+        if isinstance(r, Exception):
+            raise r
+        return r
+
+    janela.evaluate_js = avaliar
+    nav, _ = navegador_com(janela)
+    assert nav.obter(BUSCA + "a").text == "<html>loja</html>"
+
+
+def test_verificacao_aparece_mesmo_antes_de_a_pagina_terminar_de_carregar():
+    janela = JanelaFalsa([{**SEM_IMAGEM, "desafio": True}] * 30 + [PRONTA])
+    mostradas = []
+    janela.show = lambda: mostradas.append(1)
+    nav, _ = navegador_com(janela)
+    assert nav.obter(BUSCA + "a").status_code == 200
+    assert mostradas == [1]
+
+
+def test_pergunta_vai_direto_ao_navegador_sem_esperar_a_pagina():
+    class Gui:
+        def evaluate_js(self, script, uid, parse_json):
+            return (script, uid)
+
+    class Janela:
+        gui, uid = Gui(), "loja"
+
+        def evaluate_js(self, script):
+            raise AssertionError("esperaria a página inteira")
+
+    assert nav_mod._avaliar(Janela(), "1") == ("1", "loja")
+
+
+def test_janela_que_nao_responde_tem_limite_de_tempo(monkeypatch):
+    monkeypatch.setattr(nav_mod, "ESPERA_RESPOSTA", 0.05)
+    solta = threading.Event()
+
+    class Janela:
+        uid = "loja"
+
+        class gui:
+            evaluate_js = staticmethod(lambda *a: solta.wait(5))
+
+    with pytest.raises(TimeoutError):
+        nav_mod._avaliar(Janela(), "1")
+    with pytest.raises(TimeoutError):
+        nav_mod._avaliar(Janela(), "1", 0.02)
+    solta.set()
+
+
+def test_busca_nova_larga_a_pagina_da_anterior():
+    janela = JanelaFalsa([NA_ANTERIOR])
+    nav, rel = navegador_com(janela)
+    nav_mod.cancelar_se(lambda: rel.t > 2)
+    try:
+        r = nav.obter(BUSCA + "a")
+        assert r.status_code == 403 and r.motivo == "" and rel.t < 3
+        assert nav.obter(BUSCA + "b").status_code == 403 and janela.abertas == []  # nem abre
+    finally:
+        nav_mod.cancelar_se(None)
+    janela.estados = [PRONTA]
+    assert nav.obter(BUSCA + "c").status_code == 200  # a janela continua servindo
+
+
+def test_busca_trocada_sai_da_fila_sem_esperar_a_vez():
+    nav, _ = navegador_com(JanelaFalsa([PRONTA]))
+    nav._esperando.append((0, 0))  # alguém está com a janela
+    resposta = []
+
+    def antiga():
+        nav_mod.cancelar_se(lambda: True)
+        resposta.append(nav.obter(BUSCA + "a"))
+
+    t = threading.Thread(target=antiga)
+    t.start()
+    t.join(5)
+    assert resposta[0].status_code == 403 and nav._esperando == [(0, 0)]
+
+
+@pytest.mark.parametrize("resposta, espera", [
+    (RespostaDoNavegador("<title>Access denied</title>", "", 429), True),
+    (RespostaDoNavegador("", "", 403, "travou"), False)])
+def test_loja_recusada_ou_travada_volta_ao_pedido_simples(com_navegador, monkeypatch, resposta, espera):
+    nav, pedidos = com_navegador
+    nav.obter = lambda *a, **k: resposta
+    res = rede.search_store(LOJA, "Sol Ring")
+    assert (res.status, res.msg) == ("blocked", "limite" if espera else "travou")
+    assert not rede.pelo_navegador(LOJA) and not rede.pediu_verificacao(LOJA)
+    assert bool(rede.falta_pausa(LOJA)) is espera
+    monkeypatch.setattr(rede.requests, "get", lambda url, **_: pedidos.append(url) or Resp("<html>txt_estoque</html>"))
+    if espera:  # durante a pausa, a busca não sai; as outras lojas seguem
+        assert rede.search_store(LOJA, "Sol Ring").msg == "limite" and len(pedidos) == 1
+        assert rede.search_store({"name": "B", "url": "https://b.example"}, "Sol Ring").status == "none"
+        rede._pausa_ate.clear()
+    assert rede.search_store(LOJA, "Sol Ring").status == "none"  # lida pelo pedido simples
+
+
+def test_verificacao_nao_concluida_continua_na_janela(com_navegador):
+    nav, _ = com_navegador
+    nav.obter = lambda *a, **k: RespostaDoNavegador(DESAFIO, "", 403)
+    assert rede.search_store(LOJA, "Sol Ring").msg == "verificacao"
+    assert rede.pelo_navegador(LOJA) and not rede.falta_pausa(LOJA)

@@ -493,7 +493,8 @@ def buscar_na_loja(loja, cartas, nomes, parar, postar, dormir=None, freio=None, 
 
     fila = list(range(len(cartas)) if indices is None else indices)
     lugar = {j: n for n, j in enumerate(fila)}  # ordem da lista, para a carta desmarcada voltar ao lugar
-    if len(fila) >= LISTA_NAVEGADOR_A_PARTIR:
+    longa = len(fila) >= LISTA_NAVEGADOR_A_PARTIR
+    if longa:
         # pelo pedido simples, a loja pediria a verificação depois de ~6 pedidos: vai pelo navegador desde já
         rede.ir_pelo_navegador(loja)
     k = 0
@@ -522,7 +523,11 @@ def buscar_na_loja(loja, cartas, nomes, parar, postar, dormir=None, freio=None, 
                 res, bloqueou = uma_carta(loja, cartas[i], nomes.de(i), pausar, medida)
             finally:
                 voltou()
+            if parar.is_set():  # cancelada com a página aberta: ela foi largada, e a loja não barrou nada
+                return
             if bloqueou:
+                if longa:
+                    rede.ir_pelo_navegador(loja)  # o bloqueio tira a loja da janela; a lista longa continua nela
                 if res is not None:
                     freio.verificacao = getattr(res, "msg", "") == "verificacao"
                     freio.bloqueou()
